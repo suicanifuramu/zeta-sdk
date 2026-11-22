@@ -51,8 +51,8 @@ export const SCENE_LABELS: Readonly<Record<string, string>> = {
   DATE: "日付",
   TIME: "時間",
   LOCATION: "場所",
-  SITUATION: "状況",
   WEATHER: "天気",
+  SITUATION: "状況",
 };
 
 /**
@@ -68,6 +68,6 @@ export const CHARACTER_ITEM_LABELS: Readonly<Record<string, string>> = {
   POSE: "ポーズ",
   GOAL: "目標",
   RELATIONSHIP: "関係性",
-  INVENTORY: "所持品",
   INNER_THOUGHT: "本音",
+  INVENTORY: "所持品",
 };

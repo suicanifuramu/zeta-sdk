@@ -6,6 +6,7 @@ export {
   ZetaAuthError,
   ZetaError,
   ZetaStreamError,
+  ZetaValidationError,
 } from "./core/errors.js";
 export type {
   ZetaApiErrorInit,

@@ -19,5 +19,8 @@ describe("helpers barrel", () => {
     expect(helpers.ROOM_EXPORT_VERSION).toBe(1);
     expect(helpers.STYLE_PRESET_GROUPS).toHaveLength(6);
     expect(typeof helpers.stylePresetLabel).toBe("function");
+    expect(typeof helpers.validatePlotStorySettings).toBe("function");
+    expect(typeof helpers.assertPlotStorySettings).toBe("function");
+    expect(helpers.CYOA_TYPE_OPTIONS).toHaveLength(2);
   });
 });

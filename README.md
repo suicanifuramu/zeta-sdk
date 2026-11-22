@@ -6,7 +6,8 @@ Zeta Chat（`https://api.zeta-ai.io`）の非公式 TypeScript SDK。REST と SS
 - ESM のみ、実行時依存ゼロ
 - Node.js 18 以上、または `fetch` / `ReadableStream` / `TextDecoder` / `FormData` / `Blob` /
   `crypto.getRandomValues` が使えるモダンブラウザ
-- 型は API 仕様から起こしたものを同梱（実行時のスキーマ検証はしません）
+- 型は API 仕様から起こしたものを同梱（読み取りは実行時のスキーマ検証をせず、
+  ストーリー演出の書き込みは送信前に検証します）
 
 非公式実装です。利用条件とリスクは末尾の「注意」を読んでください。
 
@@ -250,6 +251,7 @@ await client.creator.plots.setStylePreset(plotId, null, { current: settings });
 
 ```ts
 import {
+  CYOA_TYPE_OPTIONS,
   STORY_MOOD_OPTIONS,
   STORYTELLING_STYLE_OPTIONS,
   STYLE_PRESET_GROUPS,
@@ -264,11 +266,34 @@ for (const group of STYLE_PRESET_GROUPS) {
 console.log(stylePresetLabel("difficulty", "HARD")); // "難しい"
 console.log(STORY_MOOD_OPTIONS.map((option) => option.label));
 console.log(STORYTELLING_STYLE_OPTIONS.map((option) => option.label));
+console.log(CYOA_TYPE_OPTIONS.map((option) => option.label));
 ```
 
-`stylePreset` のスカラーは `StoryDifficulty` などのリテラル型です。`storytellingStyle` は
-参照実装でも一覧が確定していないため `KnownStorytellingStyle | (string & {})` で、未知の値も
-そのまま扱えます。`DraftStylePreset` は未知のキーを保持します。
+値の一覧は公式 Android アプリの GraphQL enum（`index.android.decompiled.js` の
+`Difficulty` / `Pacing` / `PointOfView` / `Tense` / `ResponseLength` /
+`DevelopmentStyle` / `Mood` / `StorytellingStyle` / `SceneInfoBoxItemType` /
+`InfoBoxDateFormat` / `CharacterInfoBoxItemType` / `CyoaType` / `PlotStatus` /
+`CreatorPlotReviewState`）と、その ja ラベル表から確認した完全な集合です。
+`storytellingStyle` は 8 種類（`JK_ROWLING` を含む）、`responseLength` は 4 種類
+（`MEDIUM` を含む）あります。`DraftStylePreset`、`DraftInfoBoxSetting`、
+`DraftCyoaSetting` は確定したキーだけを持つ exact な interface で、インデックス
+シグネチャはありません。
+
+`stylePreset` / `infoBoxSetting` / `cyoaSetting` のスカラーは `StoryDifficulty` などの
+閉じたリテラル型です。`updateSettings` と `setStylePreset` は送信前（追加 GET より前）に
+`validatePlotStorySettings` と同じ検証を行い、未知のキーや enum 値があれば
+`ZetaValidationError`（`ZetaError` のサブクラス、`issues: string[]` 付き）を投げます。
+リクエストは送られません。`getSettings` はサーバーの値をそのまま返し、実行時の検証は
+しません（型は閉じた union です）。
+
+```ts
+import { validatePlotStorySettings } from "zeta-sdk";
+
+validatePlotStorySettings({
+  stylePreset: { difficulty: "EXPERT" },
+});
+// ['stylePreset.difficulty: unknown value "EXPERT" (expected EASY, NORMAL, HARD, NIGHTMARE)']
+```
 
 ## ストリーミング
 
@@ -420,6 +445,7 @@ try {
 | `ZetaApiError` | `status`, `code`, `serverMessage`, `body`, `method`, `path` | JSON / multipart の非 2xx |
 | `ZetaAuthError` | `status?`, `cause?` | 更新失敗、refresh token なし |
 | `ZetaStreamError` | `status?`, `code`, `serverMessage`, `body?`, `path?` | SSE 開始前の非 2xx |
+| `ZetaValidationError` | `issues: readonly string[]` | 書き込み前のクライアント側検証（ストーリー演出） |
 
 `code` と `serverMessage` はレスポンス JSON のトップレベル `code` / `message` から取ります
 （文字列でない場合は `null`）。ストリームのメッセージ形式は
@@ -442,7 +468,7 @@ try {
 | メッセージ整形 | `formatMessageText`（空文字は `[]`）, `MessageTextToken` |
 | CYOA | `getActiveCyoaChoices`, `getCyoaSignature` |
 | インフォボックス | `isInfoBoxContent`, `shouldShowSpeakerAvatar`, `SCENE_LABELS`, `CHARACTER_ITEM_LABELS` |
-| ストーリー演出 | `STYLE_PRESET_GROUPS`, `STORY_DIFFICULTY_OPTIONS` ほか `STORY_*_OPTIONS`, `STORY_MOOD_OPTIONS`, `STORYTELLING_STYLE_OPTIONS`, `INFO_BOX_SCENE_OPTIONS`, `INFO_BOX_CHARACTER_ITEM_OPTIONS`, `INFO_BOX_DATE_FORMAT_OPTIONS`, `stylePresetLabel`, `storyMoodLabel`, `storytellingStyleLabel`, `infoBoxSceneLabel`, `infoBoxCharacterItemLabel`, `infoBoxDateFormatLabel`, `storySettingsFromDraft`, `compactStylePreset` |
+| ストーリー演出 | `STYLE_PRESET_GROUPS`, `STORY_DIFFICULTY_OPTIONS` ほか `STORY_*_OPTIONS`, `STORY_MOOD_OPTIONS`, `STORYTELLING_STYLE_OPTIONS`, `CYOA_TYPE_OPTIONS`, `INFO_BOX_SCENE_OPTIONS`, `INFO_BOX_CHARACTER_ITEM_OPTIONS`, `INFO_BOX_DATE_FORMAT_OPTIONS`, `stylePresetLabel`, `storyMoodLabel`, `storytellingStyleLabel`, `infoBoxSceneLabel`, `infoBoxCharacterItemLabel`, `infoBoxDateFormatLabel`, `cyoaTypeLabel`, `storySettingsFromDraft`, `compactStylePreset`, `validatePlotStorySettings`, `assertPlotStorySettings` |
 | プロット制限 | `getPlotLimits`, `plotLanguageOf`, `collectLimitIssues`, `publishIssues`, `publishKeywordTargets`, `validatePlotChatProfileInput`, `meetsImageMinEdge`, `countChars`, `exampleTotalChars`, `introTotalChars`, `PER_LANGUAGE_LIMITS`, `FIXED_LIMITS`, `LIMIT_TEXT`, `PROFILE_LIMITS`, `NAME_CHARS_RE`, `PROFILE_NAME_CHARS_RE` |
 | プラグイン | `validatePluginValue`, `pluginDefaultValue`, `withPluginEntry`, `validateBgmValue`, `validateBgmTracks`, `hudSlotsUsed`, `hasPhoneWallpaper`, `HUD_*`, `BGM_*`, `DEDICATED_PLUGIN_IDS`, `NO_CONFIG_PLUGIN_IDS`, `NO_EDITOR_PLUGIN_IDS`, `RELATIONSHIP_VALUES` |
 | エクスポート | `buildRoomExport`, `toExportMessage`, `classifyMessage`, `formatRoomExportJson`, `ROOM_EXPORT_VERSION` |

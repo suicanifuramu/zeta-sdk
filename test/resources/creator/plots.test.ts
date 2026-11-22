@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ZetaError } from "../../../src/core/errors.js";
+import { ZetaError, ZetaValidationError } from "../../../src/core/errors.js";
 import { CreatorPlotsResource } from "../../../src/resources/creator/plots.js";
 import type {
   DraftStylePreset,
@@ -211,7 +211,7 @@ describe("CreatorPlotsResource", () => {
     expect(mock.json(0)).toEqual({ ...STORY_SETTINGS, stylePreset: null });
   });
 
-  it("setStylePreset strips undefined keys and keeps unknown ones", async () => {
+  it("setStylePreset strips undefined keys", async () => {
     const { mock, resource } = setup([
       { body: JSON.stringify(PLOT_WITH_SETTINGS) },
     ]);
@@ -219,7 +219,6 @@ describe("CreatorPlotsResource", () => {
       difficulty: "NIGHTMARE",
       pacing: undefined,
       moods: ["HORROR"],
-      customFlag: true,
     };
 
     await resource.setStylePreset("plot-1", preset, {
@@ -231,11 +230,63 @@ describe("CreatorPlotsResource", () => {
       stylePreset: {
         difficulty: "NIGHTMARE",
         moods: ["HORROR"],
-        customFlag: true,
       },
       infoBoxSetting: STORY_SETTINGS.infoBoxSetting,
       cyoaSetting: STORY_SETTINGS.cyoaSetting,
     });
+  });
+
+  it("updateSettings rejects an unknown enum value without a request", async () => {
+    const { mock, resource } = setup();
+
+    await expect(
+      resource.updateSettings("plot-1", {
+        stylePreset: {
+          // @ts-expect-error "EXPERT" is not a StoryDifficulty
+          difficulty: "EXPERT",
+        },
+      }),
+    ).rejects.toBeInstanceOf(ZetaValidationError);
+
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("updateSettings rejects an unknown key without a request", async () => {
+    const { mock, resource } = setup();
+    const preset = { customFlag: true } as unknown as DraftStylePreset;
+
+    await expect(
+      resource.updateSettings("plot-1", { stylePreset: preset }),
+    ).rejects.toThrow(/stylePreset\.customFlag: unknown key/);
+
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("setStylePreset rejects an unknown value without a GET", async () => {
+    const { mock, resource } = setup();
+    const preset = {
+      storytellingStyle: "SOME_FUTURE_STYLE",
+    } as unknown as DraftStylePreset;
+
+    await expect(
+      resource.setStylePreset("plot-1", preset),
+    ).rejects.toThrow(/stylePreset\.storytellingStyle/);
+
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("updateSettings rejects an unknown CYOA type without a request", async () => {
+    const { mock, resource } = setup();
+    const cyoaSetting = {
+      enabled: true,
+      type: "FREETEXT",
+    } as unknown as PlotStorySettings["cyoaSetting"];
+
+    await expect(
+      resource.updateSettings("plot-1", { cyoaSetting }),
+    ).rejects.toThrow(/cyoaSetting\.type/);
+
+    expect(mock.calls).toHaveLength(0);
   });
 
   it("setStylePreset reads the settings first without current", async () => {

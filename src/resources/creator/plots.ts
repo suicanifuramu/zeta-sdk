@@ -3,6 +3,7 @@ import type { QueryParams } from "../../core/http.js";
 import { path } from "../../core/path.js";
 import { sleep } from "../../core/sleep.js";
 import {
+  assertPlotStorySettings,
   compactStylePreset,
   storySettingsFromDraft,
 } from "../../helpers/story-style.js";
@@ -133,6 +134,9 @@ export class CreatorPlotsResource extends Resource {
    * `cyoaSetting`) from the plot's draft. Missing or non-object values come back
    * as `null`, mirroring `normalizeDraft`.
    *
+   * The returned objects are typed with the app's closed enums, but reads are
+   * not validated: server data is returned unchanged.
+   *
    * `GET /v1/plots/{plotId}/creator`
    *
    * @see zeta/src/lib/plot-draft.ts:normalizeDraft
@@ -156,6 +160,11 @@ export class CreatorPlotsResource extends Resource {
    * `settings` is therefore filled from `options.current`, or from one extra
    * {@link getSettings} call when `current` is omitted.
    *
+   * Before anything is sent (including the extra GET), the outgoing
+   * `stylePreset` / `infoBoxSetting` / `cyoaSetting` are checked against the
+   * app's complete key and value sets. An unknown key or enum value throws a
+   * {@link ZetaValidationError} and no request is made.
+   *
    * `PATCH /v1/plots/{plotId}` with `{ stylePreset, infoBoxSetting, cyoaSetting }`
    *
    * @see zeta/src/lib/plot-draft.ts:buildSectionBody
@@ -166,6 +175,8 @@ export class CreatorPlotsResource extends Resource {
     settings: Partial<PlotStorySettings>,
     options: UpdateStorySettingsOptions = {},
   ): Promise<CreatorPlot> {
+    assertPlotStorySettings(settings);
+
     const incomplete =
       settings.stylePreset === undefined ||
       settings.infoBoxSetting === undefined ||
@@ -189,13 +200,16 @@ export class CreatorPlotsResource extends Resource {
           ? settings.cyoaSetting
           : (base?.cyoaSetting ?? null),
     };
+    assertPlotStorySettings(body);
     return this.patch(plotId, body, options);
   }
 
   /**
    * Sets only `stylePreset` (`null` = "設定しない"). Keys whose value is
    * `undefined` are dropped, because the reference deletes an unset scalar key
-   * instead of sending `null` for it.
+   * instead of sending `null` for it. Unknown keys or enum values throw a
+   * {@link ZetaValidationError} before any request (including the possible
+   * extra GET).
    *
    * Uses the same request as {@link updateSettings}, so it may issue one extra
    * GET unless `options.current` is given.

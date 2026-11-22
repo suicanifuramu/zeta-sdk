@@ -29,4 +29,10 @@ export interface WallpaperPreset {
   imageUrl?: string | null;
 }
 
-export type ReviewState = "NONE" | "REVIEWING" | "REJECTED" | (string & {});
+/**
+ * Plot review state of the app's `CreatorPlotReviewState` enum, in declaration
+ * order.
+ *
+ * @see r4['CreatorPlotReviewState'] in index.android.decompiled.js
+ */
+export type ReviewState = "NONE" | "REVIEWING" | "REJECTED";

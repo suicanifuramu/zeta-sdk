@@ -15,6 +15,7 @@ export {
 } from "./info-box.js";
 
 export {
+  CYOA_TYPE_OPTIONS,
   INFO_BOX_CHARACTER_ITEM_OPTIONS,
   INFO_BOX_CHARACTER_ITEM_TYPES,
   INFO_BOX_DATE_FORMAT_OPTIONS,
@@ -29,7 +30,9 @@ export {
   STORY_RESPONSE_LENGTH_OPTIONS,
   STORY_TENSE_OPTIONS,
   STYLE_PRESET_GROUPS,
+  assertPlotStorySettings,
   compactStylePreset,
+  cyoaTypeLabel,
   infoBoxCharacterItemLabel,
   infoBoxDateFormatLabel,
   infoBoxSceneLabel,
@@ -37,13 +40,13 @@ export {
   storySettingsFromDraft,
   storytellingStyleLabel,
   stylePresetLabel,
+  validatePlotStorySettings,
 } from "./story-style.js";
 export type {
+  CyoaType,
   InfoBoxCharacterItemType,
   InfoBoxDateFormat,
   InfoBoxSceneType,
-  KnownCyoaSettingType,
-  KnownStorytellingStyle,
   StoryDevelopmentStyle,
   StoryDifficulty,
   StoryMood,

@@ -5,10 +5,10 @@
 // ---------------------------------------------------------------------------
 
 import type {
+  CyoaType,
   InfoBoxCharacterItemType,
   InfoBoxDateFormat,
   InfoBoxSceneType,
-  KnownCyoaSettingType,
   StoryDevelopmentStyle,
   StoryDifficulty,
   StoryMood,
@@ -19,13 +19,18 @@ import type {
   StorytellingStyle,
 } from "./story-style.js";
 
+/**
+ * Every plot status of the app's `PlotStatus` enum (`RELEASE`, `PRERELEASE`,
+ * `FILTERED`, `DELETED`, `HARD_DELETED`), in its declaration order.
+ *
+ * @see r4['PlotStatus'] in index.android.decompiled.js
+ */
 export type CreatorPlotStatus =
-  | "PRERELEASE"
   | "RELEASE"
+  | "PRERELEASE"
   | "FILTERED"
   | "DELETED"
-  | "HARD_DELETED"
-  | (string & {});
+  | "HARD_DELETED";
 
 /** Character entry. A newly added character is sent as `{}` and gets its id from the server. */
 export interface DraftCharacter {
@@ -117,11 +122,12 @@ export interface DraftAbout {
 }
 
 /**
- * `stylePreset` of the "ストーリー演出" tab. The scalar values are the reference
- * UI's exact enums; `storytellingStyle` keeps an open arm because the reference
- * list is not confirmed complete. Unknown keys survive a PATCH/PUT round trip.
+ * `stylePreset` of the "ストーリー演出" tab. The key set and every scalar value
+ * are the app's full enums, so this interface has no index signature: unknown
+ * keys are rejected by `validatePlotStorySettings` / `assertPlotStorySettings`
+ * before a write request is sent.
  *
- * @see zeta/src/components/creator/style-section.tsx
+ * @see r4['StorytellingStyle'] etc. in index.android.decompiled.js
  */
 export interface DraftStylePreset {
   difficulty?: StoryDifficulty;
@@ -132,7 +138,6 @@ export interface DraftStylePreset {
   developmentStyle?: StoryDevelopmentStyle;
   moods?: StoryMood[];
   storytellingStyle?: StorytellingStyle | null;
-  [key: string]: unknown;
 }
 
 /** Alias of {@link DraftStylePreset}. */
@@ -150,36 +155,39 @@ export type PlotStorySettings = {
   cyoaSetting: DraftCyoaSetting | null;
 };
 
+/**
+ * One info box scene row. The shape is exact: the app's `SceneInfoBoxItem`
+ * base class declares `type` + `enabled`, and only `DATE` adds `format`.
+ *
+ * @see r4['SceneInfoBoxItemType'] in index.android.decompiled.js
+ */
 export interface DraftInfoBoxScene {
-  /** Known values are {@link InfoBoxSceneType}; unknown ones are kept as-is. */
-  type: InfoBoxSceneType | (string & {});
+  type: InfoBoxSceneType;
   enabled: boolean;
-  /** Only used by `DATE` scenes: `DATE` (日付) or `DAY_COUNT` (時間経過). */
-  format?: InfoBoxDateFormat | (string & {}) | null;
-  [key: string]: unknown;
+  /** Only used by `DATE` scenes: `DATE` (年月日) or `DAY_COUNT` (時間経過). */
+  format?: InfoBoxDateFormat | null;
 }
 
+/**
+ * One info box character row (`type` + `enabled`).
+ *
+ * @see r4['CharacterInfoBoxItemType'] in index.android.decompiled.js
+ */
 export interface DraftInfoBoxItem {
-  /** Known values are {@link InfoBoxCharacterItemType}; unknown ones are kept as-is. */
-  type: InfoBoxCharacterItemType | (string & {});
+  type: InfoBoxCharacterItemType;
   enabled: boolean;
-  [key: string]: unknown;
 }
 
+/** `infoBoxSetting` of the editor: scene rows and character item rows. */
 export interface DraftInfoBoxSetting {
   scenes: DraftInfoBoxScene[];
   characters: DraftInfoBoxItem[];
-  [key: string]: unknown;
 }
 
+/** `cyoaSetting` of the editor: whether choices are offered, and their format. */
 export interface DraftCyoaSetting {
   enabled: boolean;
-  /**
-   * Only `"DIALOGUE"` is observed (the reference's default when the setting is
-   * created); the field stays open-ended for future server values.
-   */
-  type: KnownCyoaSettingType | (string & {});
-  [key: string]: unknown;
+  type: CyoaType;
 }
 
 export interface DraftPluginEntry {

@@ -79,3 +79,16 @@ export class ZetaStreamError extends ZetaError {
     if (options.body !== undefined) this.body = options.body;
   }
 }
+
+/**
+ * Client-side validation failed before a request was sent. `issues` holds one
+ * message per invalid field; `message` joins them with `"; "`.
+ */
+export class ZetaValidationError extends ZetaError {
+  readonly issues: readonly string[];
+
+  constructor(issues: readonly string[], message?: string) {
+    super(message ?? `Invalid request: ${issues.join("; ")}`);
+    this.issues = issues;
+  }
+}

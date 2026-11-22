@@ -70,7 +70,8 @@ src/
   helpers/
     image-url.ts, cyoa.ts, info-box.ts, plot-limits.ts, story-style.ts, ...
                            (pure functions from api-spec §8; story-style.ts holds the
-                            label lookups and draft reader of the settings keys)
+                            label lookups, draft reader and write validator of the
+                            story settings keys)
 test/
   helpers/mock-fetch.ts    scripted fetch mock recording requests
   core/*.test.ts
@@ -209,9 +210,17 @@ an options object when there are more than two optional parameters.
   unverified (api-spec §10 open question 16), so a partial `settings` object is completed from
   `options.current` or one extra `GET /v1/plots/{plotId}/creator`; `setStylePreset` may therefore
   issue that GET too (pass `current` to avoid it). The typed values (`StoryDifficulty`, `StoryMood`,
-  `KnownStorytellingStyle`, ...) with their Japanese labels live in `src/types/story-style.ts` and
-  `src/helpers/story-style.ts`; `storytellingStyle` keeps a `(string & {})` arm because the
-  reference list is explicitly not confirmed complete. `CreatorPlot.draft` is typed as
+  `StorytellingStyle`, `CyoaType`, ...) with their Japanese labels live in
+  `src/types/story-style.ts` and `src/helpers/story-style.ts`. The complete value sets come from
+  the official Android app's GraphQL enum map in `index.android.decompiled.js`
+  (`r4['Difficulty']`, `r4['ResponseLength']`, `r4['StorytellingStyle']`, `r4['CyoaType']`,
+  `r4['PlotStatus']`, ...) and its ja/en/ko label table; they are closed unions, not
+  `(string & {})`. `DraftStylePreset`, `DraftInfoBoxScene`, `DraftInfoBoxItem`,
+  `DraftInfoBoxSetting` and `DraftCyoaSetting` are exact interfaces (no index signature).
+  `updateSettings` / `setStylePreset` call `assertPlotStorySettings` before any request (including
+  the supplementary GET): an unknown key or enum value throws `ZetaValidationError` (a
+  `ZetaError` subclass exposing `issues: string[]`) and nothing is sent. `getSettings` returns
+  server data unchanged and is only typed with the closed unions. `CreatorPlot.draft` is typed as
   `CreatorPlotDraft` (`Partial<PlotDraft>` plus the server's singular `exampleConversation` key);
   the draft is returned raw, not normalized.
 

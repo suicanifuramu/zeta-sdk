@@ -101,6 +101,9 @@ describe("public exports", () => {
       ZetaApiError: sdk.ZetaApiError,
       ZetaAuthError: sdk.ZetaAuthError,
       ZetaStreamError: sdk.ZetaStreamError,
+      ZetaValidationError: sdk.ZetaValidationError,
+      validatePlotStorySettings: sdk.validatePlotStorySettings,
+      assertPlotStorySettings: sdk.assertPlotStorySettings,
       formatMessageText: sdk.formatMessageText,
       optimizeImageUrl: sdk.optimizeImageUrl,
     };

@@ -1928,17 +1928,19 @@ export interface ImageUploadResponse {
 
 // ---------------------------------------------------------------------------
 // Creator (plot authoring). Wire shapes are taken from the official app's HAR.
-// Every object is open-ended (`[key: string]: unknown`) so that fields the UI
-// does not edit survive a round trip through PATCH/PUT.
+// Most objects are open-ended (`[key: string]: unknown`) so that fields the UI
+// does not edit survive a round trip through PATCH/PUT. The story settings
+// (`stylePreset`, `infoBoxSetting`, `cyoaSetting`) are the exception: their key
+// sets and enum values are fully known from the app bundle, so the SDK models
+// them exactly and validates them before a write.
 // ---------------------------------------------------------------------------
 
 export type CreatorPlotStatus =
-  | "PRERELEASE"
   | "RELEASE"
+  | "PRERELEASE"
   | "FILTERED"
   | "DELETED"
   | "HARD_DELETED"
-  | (string & {})
 
 /** Character entry. A newly added character is sent as `{}` and gets its id from the server. */
 export interface DraftCharacter {
@@ -2030,40 +2032,61 @@ export interface DraftAbout {
 }
 
 export interface DraftStylePreset {
-  difficulty?: string
-  pacing?: string
-  pov?: string
-  tense?: string
-  responseLength?: string
-  developmentStyle?: string
-  moods?: string[]
-  storytellingStyle?: string | null
-  [key: string]: unknown
+  difficulty?: "EASY" | "NORMAL" | "HARD" | "NIGHTMARE"
+  pacing?: "FAST" | "NATURAL" | "SLOW"
+  pov?: "FIRST_PERSON" | "SECOND_PERSON" | "THIRD_PERSON"
+  tense?: "PAST" | "PRESENT"
+  responseLength?: "SHORT" | "MEDIUM" | "LONG" | "DYNAMIC"
+  developmentStyle?: "DIALOGUE_FOCUSED" | "DEFAULT" | "ACTION_FOCUSED"
+  moods?: (
+    | "ROMANCE"
+    | "HEALING"
+    | "ANGST"
+    | "YANDERE"
+    | "FANTASY"
+    | "ACTION"
+    | "MYSTERY"
+    | "HORROR"
+  )[]
+  storytellingStyle?:
+    | "JANE_AUSTEN"
+    | "DON_WINSLOW"
+    | "HENRY_MILLER"
+    | "LOUISA_MAY_ALCOTT"
+    | "QUENTIN_TARANTINO"
+    | "JK_ROWLING"
+    | "NISIO_ISIN"
+    | "STEPHEN_KING"
+    | null
 }
 
 export interface DraftInfoBoxScene {
-  type: string
+  type: "DATE" | "TIME" | "LOCATION" | "WEATHER" | "SITUATION"
   enabled: boolean
-  format?: string
-  [key: string]: unknown
+  format?: "DATE" | "DAY_COUNT" | null
 }
 
 export interface DraftInfoBoxItem {
-  type: string
+  type:
+    | "MOOD"
+    | "CONDITION"
+    | "OUTFIT"
+    | "POSE"
+    | "GOAL"
+    | "RELATIONSHIP"
+    | "INNER_THOUGHT"
+    | "INVENTORY"
   enabled: boolean
-  [key: string]: unknown
 }
 
 export interface DraftInfoBoxSetting {
   scenes: DraftInfoBoxScene[]
   characters: DraftInfoBoxItem[]
-  [key: string]: unknown
 }
 
 export interface DraftCyoaSetting {
   enabled: boolean
-  type: string
-  [key: string]: unknown
+  type: "DIALOGUE" | "KEYWORD"
 }
 
 export interface DraftPluginEntry {
@@ -2226,7 +2249,7 @@ export interface WallpaperPreset {
   imageUrl: string | null
 }
 
-export type ReviewState = "NONE" | "REVIEWING" | "REJECTED" | (string & {})
+export type ReviewState = "NONE" | "REVIEWING" | "REJECTED"
 
 export interface ExampleChatStreamEvent {
   event: string
