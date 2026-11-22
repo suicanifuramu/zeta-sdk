@@ -204,7 +204,7 @@ client.startSentryTransaction("Chat");
 | `chatProfiles.room` | `RoomPlotChatProfilesResource` | `selectPlotChatProfile`, `getMine`, `updateMine`, `selectMine`, `uploadImage` |
 | `quiz` | `QuizResource` | `get`, `join`, `claim`, `autoParticipate` |
 | `creator` | `CreatorResource` | 以下のサブリソースを持つ |
-| `creator.plots` | `CreatorPlotsResource` | `list`, `create`, `get`, `patch`, `put`, `setPrivate`, `setStatus`, `publish`, `delete`, `checkName`, `testKeywords`, `deleteAndVerify` |
+| `creator.plots` | `CreatorPlotsResource` | `list`, `create`, `get`, `getSettings`, `updateSettings`, `setStylePreset`, `patch`, `put`, `setPrivate`, `setStatus`, `publish`, `delete`, `checkName`, `testKeywords`, `deleteAndVerify` |
 | `creator.profileImages` | `CreatorProfileImagesResource` | `styles`, `registerJobs`, `getJob`, `history`, `saved`, `getResult`, `waitForJob` |
 | `creator.images` | `CreatorImagesResource` | `addCharacterImage`, `uploadCharacterImage`, `replaceCharacterImage`, `deleteCharacterImage`, `cropCharacterImage`, `characterGallery`, `addCoverImage`, `uploadCoverImage`, `deleteCoverImage`, `coverGallery`, `setChatProfileImage`, `uploadChatProfileImage` |
 | `creator.exampleChat` | `CreatorExampleChatResource` | `stream`, `generate` |
@@ -213,6 +213,62 @@ client.startSentryTransaction("Chat");
 
 トークン操作は `client.auth`（`TokenManager`）にあります: `getState`, `ensureAccessToken`,
 `refresh`, `getAccessToken`, `getRefreshToken`, `clear`。
+
+## ストーリー演出（stylePreset）
+
+`creator.plots` の `getSettings` / `updateSettings` / `setStylePreset` で、プロット編集画面の
+「ストーリー演出」タブ（`stylePreset`）、インフォボックス（`infoBoxSetting`）、ユーザーターンの
+選択肢（`cyoaSetting`）を読み書きできます。3 つとも未設定は `null` です
+（`stylePreset: null` が「設定しない」）。
+
+参照実装はこの 3 キーを常にまとめて PATCH します。サーバの PATCH マージ仕様が未検証なため、
+`updateSettings` は不足しているキーを `options.current`、なければ
+`GET /v1/plots/{plotId}/creator` 1 回で補ってから送ります（`current` を渡せば余分な GET は
+発生しません）。
+
+```ts
+// 現在値を読む（3 キーとも null のことがある）
+const settings = await client.creator.plots.getSettings(plotId);
+
+// 一部だけ変更。渡さなかったキーは current から補われる
+await client.creator.plots.updateSettings(
+  plotId,
+  { stylePreset: { difficulty: "HARD", moods: ["ROMANCE"] } },
+  { current: settings },
+);
+
+// stylePreset だけ設定する。null は「設定しない」
+await client.creator.plots.setStylePreset(
+  plotId,
+  { difficulty: "NIGHTMARE", moods: ["HORROR"] },
+  { current: settings },
+);
+await client.creator.plots.setStylePreset(plotId, null, { current: settings });
+```
+
+値と日本語ラベルは定数として公開しています。UI のピッカーはこれをそのまま使えます。
+
+```ts
+import {
+  STORY_MOOD_OPTIONS,
+  STORYTELLING_STYLE_OPTIONS,
+  STYLE_PRESET_GROUPS,
+  stylePresetLabel,
+} from "zeta-sdk";
+
+for (const group of STYLE_PRESET_GROUPS) {
+  // group.key: "difficulty" | "pacing" | ... / group.label: "難易度" など
+  console.log(group.label, group.options.map((option) => option.label));
+}
+
+console.log(stylePresetLabel("difficulty", "HARD")); // "難しい"
+console.log(STORY_MOOD_OPTIONS.map((option) => option.label));
+console.log(STORYTELLING_STYLE_OPTIONS.map((option) => option.label));
+```
+
+`stylePreset` のスカラーは `StoryDifficulty` などのリテラル型です。`storytellingStyle` は
+参照実装でも一覧が確定していないため `KnownStorytellingStyle | (string & {})` で、未知の値も
+そのまま扱えます。`DraftStylePreset` は未知のキーを保持します。
 
 ## ストリーミング
 
@@ -386,6 +442,7 @@ try {
 | メッセージ整形 | `formatMessageText`（空文字は `[]`）, `MessageTextToken` |
 | CYOA | `getActiveCyoaChoices`, `getCyoaSignature` |
 | インフォボックス | `isInfoBoxContent`, `shouldShowSpeakerAvatar`, `SCENE_LABELS`, `CHARACTER_ITEM_LABELS` |
+| ストーリー演出 | `STYLE_PRESET_GROUPS`, `STORY_DIFFICULTY_OPTIONS` ほか `STORY_*_OPTIONS`, `STORY_MOOD_OPTIONS`, `STORYTELLING_STYLE_OPTIONS`, `INFO_BOX_SCENE_OPTIONS`, `INFO_BOX_CHARACTER_ITEM_OPTIONS`, `INFO_BOX_DATE_FORMAT_OPTIONS`, `stylePresetLabel`, `storyMoodLabel`, `storytellingStyleLabel`, `infoBoxSceneLabel`, `infoBoxCharacterItemLabel`, `infoBoxDateFormatLabel`, `storySettingsFromDraft`, `compactStylePreset` |
 | プロット制限 | `getPlotLimits`, `plotLanguageOf`, `collectLimitIssues`, `publishIssues`, `publishKeywordTargets`, `validatePlotChatProfileInput`, `meetsImageMinEdge`, `countChars`, `exampleTotalChars`, `introTotalChars`, `PER_LANGUAGE_LIMITS`, `FIXED_LIMITS`, `LIMIT_TEXT`, `PROFILE_LIMITS`, `NAME_CHARS_RE`, `PROFILE_NAME_CHARS_RE` |
 | プラグイン | `validatePluginValue`, `pluginDefaultValue`, `withPluginEntry`, `validateBgmValue`, `validateBgmTracks`, `hudSlotsUsed`, `hasPhoneWallpaper`, `HUD_*`, `BGM_*`, `DEDICATED_PLUGIN_IDS`, `NO_CONFIG_PLUGIN_IDS`, `NO_EDITOR_PLUGIN_IDS`, `RELATIONSHIP_VALUES` |
 | エクスポート | `buildRoomExport`, `toExportMessage`, `classifyMessage`, `formatRoomExportJson`, `ROOM_EXPORT_VERSION` |

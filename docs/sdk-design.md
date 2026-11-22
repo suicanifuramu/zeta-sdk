@@ -68,7 +68,9 @@ src/
     *.ts                   all types from api-spec §7 (types.ts, schemas.ts as plain TS types —
                            no zod at runtime, api.ts extra types), split by domain
   helpers/
-    image-url.ts, cyoa.ts, info-box.ts, plot-limits.ts, ... (pure functions from api-spec §8)
+    image-url.ts, cyoa.ts, info-box.ts, plot-limits.ts, story-style.ts, ...
+                           (pure functions from api-spec §8; story-style.ts holds the
+                            label lookups and draft reader of the settings keys)
 test/
   helpers/mock-fetch.ts    scripted fetch mock recording requests
   core/*.test.ts
@@ -202,4 +204,14 @@ an options object when there are more than two optional parameters.
   with a stale auth state.
 - `ZetaStreamError` exposes `code` and `serverMessage` parsed from the response body for every
   non-2xx status (the message format stays `POST <path> -> <status>`, with the body only on 400).
+- `creator.plots.updateSettings` always sends exactly `{ stylePreset, infoBoxSetting, cyoaSetting }`,
+  like `buildSectionBody("settings")`. The server's PATCH merge semantics for these keys are
+  unverified (api-spec §10 open question 16), so a partial `settings` object is completed from
+  `options.current` or one extra `GET /v1/plots/{plotId}/creator`; `setStylePreset` may therefore
+  issue that GET too (pass `current` to avoid it). The typed values (`StoryDifficulty`, `StoryMood`,
+  `KnownStorytellingStyle`, ...) with their Japanese labels live in `src/types/story-style.ts` and
+  `src/helpers/story-style.ts`; `storytellingStyle` keeps a `(string & {})` arm because the
+  reference list is explicitly not confirmed complete. `CreatorPlot.draft` is typed as
+  `CreatorPlotDraft` (`Partial<PlotDraft>` plus the server's singular `exampleConversation` key);
+  the draft is returned raw, not normalized.
 

@@ -4,6 +4,21 @@
 // not touch survive a round trip through PATCH/PUT.
 // ---------------------------------------------------------------------------
 
+import type {
+  InfoBoxCharacterItemType,
+  InfoBoxDateFormat,
+  InfoBoxSceneType,
+  KnownCyoaSettingType,
+  StoryDevelopmentStyle,
+  StoryDifficulty,
+  StoryMood,
+  StoryPacing,
+  StoryPov,
+  StoryResponseLength,
+  StoryTense,
+  StorytellingStyle,
+} from "./story-style.js";
+
 export type CreatorPlotStatus =
   | "PRERELEASE"
   | "RELEASE"
@@ -101,27 +116,52 @@ export interface DraftAbout {
   [key: string]: unknown;
 }
 
+/**
+ * `stylePreset` of the "ストーリー演出" tab. The scalar values are the reference
+ * UI's exact enums; `storytellingStyle` keeps an open arm because the reference
+ * list is not confirmed complete. Unknown keys survive a PATCH/PUT round trip.
+ *
+ * @see zeta/src/components/creator/style-section.tsx
+ */
 export interface DraftStylePreset {
-  difficulty?: string;
-  pacing?: string;
-  pov?: string;
-  tense?: string;
-  responseLength?: string;
-  developmentStyle?: string;
-  moods?: string[];
-  storytellingStyle?: string | null;
+  difficulty?: StoryDifficulty;
+  pacing?: StoryPacing;
+  pov?: StoryPov;
+  tense?: StoryTense;
+  responseLength?: StoryResponseLength;
+  developmentStyle?: StoryDevelopmentStyle;
+  moods?: StoryMood[];
+  storytellingStyle?: StorytellingStyle | null;
   [key: string]: unknown;
 }
 
+/** Alias of {@link DraftStylePreset}. */
+export type StylePreset = DraftStylePreset;
+
+/**
+ * The three draft keys saved together by the editor's "settings" section.
+ * `null` means the feature is off ("設定しない" for `stylePreset`).
+ *
+ * @see zeta/src/lib/plot-draft.ts:buildSectionBody
+ */
+export type PlotStorySettings = {
+  stylePreset: DraftStylePreset | null;
+  infoBoxSetting: DraftInfoBoxSetting | null;
+  cyoaSetting: DraftCyoaSetting | null;
+};
+
 export interface DraftInfoBoxScene {
-  type: string;
+  /** Known values are {@link InfoBoxSceneType}; unknown ones are kept as-is. */
+  type: InfoBoxSceneType | (string & {});
   enabled: boolean;
-  format?: string;
+  /** Only used by `DATE` scenes: `DATE` (日付) or `DAY_COUNT` (時間経過). */
+  format?: InfoBoxDateFormat | (string & {}) | null;
   [key: string]: unknown;
 }
 
 export interface DraftInfoBoxItem {
-  type: string;
+  /** Known values are {@link InfoBoxCharacterItemType}; unknown ones are kept as-is. */
+  type: InfoBoxCharacterItemType | (string & {});
   enabled: boolean;
   [key: string]: unknown;
 }
@@ -134,7 +174,11 @@ export interface DraftInfoBoxSetting {
 
 export interface DraftCyoaSetting {
   enabled: boolean;
-  type: string;
+  /**
+   * Only `"DIALOGUE"` is observed (the reference's default when the setting is
+   * created); the field stays open-ended for future server values.
+   */
+  type: KnownCyoaSettingType | (string & {});
   [key: string]: unknown;
 }
 
@@ -169,6 +213,16 @@ export interface PlotDraft {
   [key: string]: unknown;
 }
 
+/**
+ * Server draft of a plot, as returned in `CreatorPlot.draft`. Mostly
+ * {@link PlotDraft}, except that the server spells the example conversations
+ * with the singular key `exampleConversation`; `normalizeDraft` maps it to
+ * `exampleConversations` (and accepts the plural key as a fallback).
+ */
+export type CreatorPlotDraft = Partial<PlotDraft> & {
+  exampleConversation?: DraftExampleConversation[] | null;
+};
+
 /** Plot as returned by `GET /v1/plots/{plotId}/creator` (and by POST/PATCH/PUT). */
 export interface CreatorPlot {
   id: string;
@@ -179,7 +233,7 @@ export interface CreatorPlot {
   updatedAt?: string | null;
   releasedAt?: string | null;
   /** Non-null while the plot can still be edited; may also be returned after publishing. */
-  draft?: Record<string, unknown> | null;
+  draft?: CreatorPlotDraft | null;
   [key: string]: unknown;
 }
 

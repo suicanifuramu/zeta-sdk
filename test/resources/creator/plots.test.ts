@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ZetaError } from "../../../src/core/errors.js";
 import { CreatorPlotsResource } from "../../../src/resources/creator/plots.js";
+import type {
+  DraftStylePreset,
+  PlotStorySettings,
+} from "../../../src/types/creator.js";
 import { createTestHttp, TEST_BASE_URL } from "../../helpers/client.js";
 import { makeAccessToken } from "../../helpers/jwt.js";
 import { createMockFetch } from "../../helpers/mock-fetch.js";
@@ -18,6 +22,20 @@ const PLOT = {
 };
 
 const DELETED_PLOT = { ...PLOT, status: "DELETED" };
+
+const STORY_SETTINGS = {
+  stylePreset: { difficulty: "HARD", moods: ["ROMANCE"] },
+  infoBoxSetting: {
+    scenes: [{ type: "DATE", enabled: true, format: "DATE" }],
+    characters: [{ type: "MOOD", enabled: true }],
+  },
+  cyoaSetting: { enabled: true, type: "DIALOGUE" },
+} satisfies PlotStorySettings;
+
+const PLOT_WITH_SETTINGS = {
+  ...PLOT,
+  draft: { ...PLOT.draft, ...STORY_SETTINGS },
+};
 
 function setup(responses: ScriptedResponse[] = []) {
   const mock = createMockFetch(responses);
@@ -92,6 +110,148 @@ describe("CreatorPlotsResource", () => {
     expect(mock.calls[0]!.url).toBe(
       `${TEST_BASE_URL}/v1/plots/plot-1/creator`,
     );
+  });
+
+  it("gets the story settings from the draft", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    const result = await resource.getSettings("plot-1");
+
+    expect(result).toEqual(STORY_SETTINGS);
+    expect(mock.calls).toHaveLength(1);
+    expect(mock.calls[0]!.method).toBe("GET");
+    expect(mock.calls[0]!.url).toBe(
+      `${TEST_BASE_URL}/v1/plots/plot-1/creator`,
+    );
+    expect(mock.calls[0]!.body).toBeNull();
+  });
+
+  it("gets nulls when the draft has no settings", async () => {
+    const { resource } = setup([
+      { body: JSON.stringify(PLOT) },
+      { body: JSON.stringify({ ...PLOT, draft: null }) },
+    ]);
+
+    await expect(resource.getSettings("plot-1")).resolves.toEqual({
+      stylePreset: null,
+      infoBoxSetting: null,
+      cyoaSetting: null,
+    });
+    await expect(resource.getSettings("plot-1")).resolves.toEqual({
+      stylePreset: null,
+      infoBoxSetting: null,
+      cyoaSetting: null,
+    });
+  });
+
+  it("updates all three settings in one PATCH without a GET", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    const result = await resource.updateSettings("plot-1", STORY_SETTINGS);
+
+    expect(result).toEqual(PLOT_WITH_SETTINGS);
+    expect(mock.calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(mock.calls[0]!.url).toBe(`${TEST_BASE_URL}/v1/plots/plot-1`);
+    expect(mock.json(0)).toEqual(STORY_SETTINGS);
+  });
+
+  it("fills missing settings from a GET when the update is partial", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    await resource.updateSettings("plot-1", { stylePreset: null });
+
+    expect(mock.calls.map((call) => call.method)).toEqual(["GET", "PATCH"]);
+    expect(mock.calls[0]!.url).toBe(
+      `${TEST_BASE_URL}/v1/plots/plot-1/creator`,
+    );
+    expect(mock.json(1)).toEqual({
+      stylePreset: null,
+      infoBoxSetting: STORY_SETTINGS.infoBoxSetting,
+      cyoaSetting: STORY_SETTINGS.cyoaSetting,
+    });
+  });
+
+  it("uses current settings instead of a GET", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    await resource.updateSettings(
+      "plot-1",
+      { infoBoxSetting: null },
+      { current: STORY_SETTINGS },
+    );
+
+    expect(mock.calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(mock.json(0)).toEqual({
+      stylePreset: STORY_SETTINGS.stylePreset,
+      infoBoxSetting: null,
+      cyoaSetting: STORY_SETTINGS.cyoaSetting,
+    });
+  });
+
+  it("setStylePreset(null) sends all three keys", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    await resource.setStylePreset("plot-1", null, {
+      current: STORY_SETTINGS,
+    });
+
+    expect(mock.calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(mock.calls[0]!.url).toBe(`${TEST_BASE_URL}/v1/plots/plot-1`);
+    expect(mock.json(0)).toEqual({ ...STORY_SETTINGS, stylePreset: null });
+  });
+
+  it("setStylePreset strips undefined keys and keeps unknown ones", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+    const preset: DraftStylePreset = {
+      difficulty: "NIGHTMARE",
+      pacing: undefined,
+      moods: ["HORROR"],
+      customFlag: true,
+    };
+
+    await resource.setStylePreset("plot-1", preset, {
+      current: STORY_SETTINGS,
+    });
+
+    expect(mock.calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(mock.json(0)).toEqual({
+      stylePreset: {
+        difficulty: "NIGHTMARE",
+        moods: ["HORROR"],
+        customFlag: true,
+      },
+      infoBoxSetting: STORY_SETTINGS.infoBoxSetting,
+      cyoaSetting: STORY_SETTINGS.cyoaSetting,
+    });
+  });
+
+  it("setStylePreset reads the settings first without current", async () => {
+    const { mock, resource } = setup([
+      { body: JSON.stringify({ ...PLOT, draft: null }) },
+      { body: JSON.stringify(PLOT_WITH_SETTINGS) },
+    ]);
+
+    await resource.setStylePreset("plot-1", { difficulty: "EASY" });
+
+    expect(mock.calls.map((call) => call.method)).toEqual(["GET", "PATCH"]);
+    expect(mock.json(1)).toEqual({
+      stylePreset: { difficulty: "EASY" },
+      infoBoxSetting: null,
+      cyoaSetting: null,
+    });
   });
 
   it("patches a section", async () => {

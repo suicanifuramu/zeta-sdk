@@ -2,10 +2,16 @@ import { ZetaApiError, ZetaError } from "../../core/errors.js";
 import type { QueryParams } from "../../core/http.js";
 import { path } from "../../core/path.js";
 import { sleep } from "../../core/sleep.js";
+import {
+  compactStylePreset,
+  storySettingsFromDraft,
+} from "../../helpers/story-style.js";
 import type {
   CreatorPlot,
   CreatorPlotListResponse,
+  DraftStylePreset,
   KeywordTestType,
+  PlotStorySettings,
 } from "../../types/creator.js";
 import type { CheckPlotNameResult, KeywordTest } from "../../types/schemas.js";
 import { Resource } from "../base.js";
@@ -50,6 +56,15 @@ export interface DeleteAndVerifyOptions extends CreatorPlotsRequestOptions {
   backoffMs?: readonly number[];
   /** Wait before the confirming second GET. Defaults to 2000. */
   confirmMs?: number;
+}
+
+/** Options of {@link CreatorPlotsResource.updateSettings}. */
+export interface UpdateStorySettingsOptions extends CreatorPlotsRequestOptions {
+  /**
+   * Settings already on the server. When given, a partial `settings` object is
+   * completed from here instead of issuing an extra GET.
+   */
+  current?: PlotStorySettings;
 }
 
 /** Plot list, draft CRUD, publishing and deletion (§5.11). */
@@ -110,6 +125,96 @@ export class CreatorPlotsResource extends Resource {
       "GET",
       path`/v1/plots/${plotId}/creator`,
       { signal: options.signal },
+    );
+  }
+
+  /**
+   * Reads the story presentation settings (`stylePreset`, `infoBoxSetting`,
+   * `cyoaSetting`) from the plot's draft. Missing or non-object values come back
+   * as `null`, mirroring `normalizeDraft`.
+   *
+   * `GET /v1/plots/{plotId}/creator`
+   *
+   * @see zeta/src/lib/plot-draft.ts:normalizeDraft
+   * @see zeta/src/lib/plot-draft.ts:buildSectionBody
+   * @see zeta/src/components/creator/style-section.tsx
+   */
+  async getSettings(
+    plotId: string,
+    options: CreatorPlotsRequestOptions = {},
+  ): Promise<PlotStorySettings> {
+    const plot = await this.get(plotId, options);
+    return storySettingsFromDraft(plot.draft);
+  }
+
+  /**
+   * Saves the story presentation settings.
+   *
+   * The reference always PATCHes the three keys together
+   * (`buildSectionBody("settings")`), and the server's merge semantics for them
+   * are unverified (api-spec §10 open question 16). Every key missing from
+   * `settings` is therefore filled from `options.current`, or from one extra
+   * {@link getSettings} call when `current` is omitted.
+   *
+   * `PATCH /v1/plots/{plotId}` with `{ stylePreset, infoBoxSetting, cyoaSetting }`
+   *
+   * @see zeta/src/lib/plot-draft.ts:buildSectionBody
+   * @see zeta/src/components/creator/style-section.tsx
+   */
+  async updateSettings(
+    plotId: string,
+    settings: Partial<PlotStorySettings>,
+    options: UpdateStorySettingsOptions = {},
+  ): Promise<CreatorPlot> {
+    const incomplete =
+      settings.stylePreset === undefined ||
+      settings.infoBoxSetting === undefined ||
+      settings.cyoaSetting === undefined;
+    const base = incomplete
+      ? (options.current ??
+        (await this.getSettings(plotId, { signal: options.signal })))
+      : null;
+
+    const body: PlotStorySettings = {
+      stylePreset:
+        settings.stylePreset !== undefined
+          ? settings.stylePreset
+          : (base?.stylePreset ?? null),
+      infoBoxSetting:
+        settings.infoBoxSetting !== undefined
+          ? settings.infoBoxSetting
+          : (base?.infoBoxSetting ?? null),
+      cyoaSetting:
+        settings.cyoaSetting !== undefined
+          ? settings.cyoaSetting
+          : (base?.cyoaSetting ?? null),
+    };
+    return this.patch(plotId, body, options);
+  }
+
+  /**
+   * Sets only `stylePreset` (`null` = "設定しない"). Keys whose value is
+   * `undefined` are dropped, because the reference deletes an unset scalar key
+   * instead of sending `null` for it.
+   *
+   * Uses the same request as {@link updateSettings}, so it may issue one extra
+   * GET unless `options.current` is given.
+   *
+   * `PATCH /v1/plots/{plotId}` with `{ stylePreset, infoBoxSetting, cyoaSetting }`
+   *
+   * @see zeta/src/components/creator/style-section.tsx:setScalar
+   * @see zeta/src/components/creator/style-section.tsx:patch
+   * @see zeta/src/lib/plot-draft.ts:buildSectionBody
+   */
+  setStylePreset(
+    plotId: string,
+    preset: DraftStylePreset | null,
+    options: UpdateStorySettingsOptions = {},
+  ): Promise<CreatorPlot> {
+    return this.updateSettings(
+      plotId,
+      { stylePreset: preset === null ? null : compactStylePreset(preset) },
+      options,
     );
   }
 

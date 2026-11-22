@@ -17,5 +17,7 @@ describe("helpers barrel", () => {
     expect(helpers.HUD_CAPACITY).toBe(4);
     expect(helpers.NAME_CHARS_RE.test("abc")).toBe(true);
     expect(helpers.ROOM_EXPORT_VERSION).toBe(1);
+    expect(helpers.STYLE_PRESET_GROUPS).toHaveLength(6);
+    expect(typeof helpers.stylePresetLabel).toBe("function");
   });
 });

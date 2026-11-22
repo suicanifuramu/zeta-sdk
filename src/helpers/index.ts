@@ -15,6 +15,48 @@ export {
 } from "./info-box.js";
 
 export {
+  INFO_BOX_CHARACTER_ITEM_OPTIONS,
+  INFO_BOX_CHARACTER_ITEM_TYPES,
+  INFO_BOX_DATE_FORMAT_OPTIONS,
+  INFO_BOX_SCENE_OPTIONS,
+  INFO_BOX_SCENE_TYPES,
+  STORYTELLING_STYLE_OPTIONS,
+  STORY_DEVELOPMENT_STYLE_OPTIONS,
+  STORY_DIFFICULTY_OPTIONS,
+  STORY_MOOD_OPTIONS,
+  STORY_PACING_OPTIONS,
+  STORY_POV_OPTIONS,
+  STORY_RESPONSE_LENGTH_OPTIONS,
+  STORY_TENSE_OPTIONS,
+  STYLE_PRESET_GROUPS,
+  compactStylePreset,
+  infoBoxCharacterItemLabel,
+  infoBoxDateFormatLabel,
+  infoBoxSceneLabel,
+  storyMoodLabel,
+  storySettingsFromDraft,
+  storytellingStyleLabel,
+  stylePresetLabel,
+} from "./story-style.js";
+export type {
+  InfoBoxCharacterItemType,
+  InfoBoxDateFormat,
+  InfoBoxSceneType,
+  KnownCyoaSettingType,
+  KnownStorytellingStyle,
+  StoryDevelopmentStyle,
+  StoryDifficulty,
+  StoryMood,
+  StoryPacing,
+  StoryPov,
+  StoryResponseLength,
+  StoryStyleOption,
+  StoryTense,
+  StorytellingStyle,
+  StylePresetGroupKey,
+} from "./story-style.js";
+
+export {
   DEFAULT_IMAGE_QUALITY,
   RANKING_IMAGE_WIDTH,
   ZETA_IMAGE_HOST,

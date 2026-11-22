@@ -14,4 +14,5 @@ export * from "./recommendations.js";
 export * from "./rooms.js";
 export * from "./schemas.js";
 export * from "./search.js";
+export * from "./story-style.js";
 export * from "./streaming.js";

@@ -5,6 +5,7 @@ import type {
   ChatStreamResult,
   CreatorImagesRequestOptions,
   CreatorLorebooksRequestOptions,
+  CreatorPlotDraft,
   CreatorPlotsRequestOptions,
   CreatorPluginsRequestOptions,
   CreatorProfileImagesRequestOptions,
@@ -19,6 +20,7 @@ import type {
   LorebookRecommendParams,
   PlotPluginPutResult,
   PlotRankingOptions,
+  PlotStorySettings,
   ProfileImageListParams,
   QuizAutoParticipateOptions,
   QuizAutoParticipateResult,
@@ -27,6 +29,8 @@ import type {
   SetChatProfileImageOptions,
   StartNewChatOptions,
   StartNewChatResult,
+  StylePreset,
+  UpdateStorySettingsOptions,
   WaitForJobOptions,
 } from "../../src/index.js";
 
@@ -59,6 +63,10 @@ type PublicTypeCheck = [
   ExampleChatResult,
   PlotRankingOptions,
   RecommendationRequestOptions,
+  PlotStorySettings,
+  StylePreset,
+  CreatorPlotDraft,
+  UpdateStorySettingsOptions,
 ];
 
 const typeCheck: PublicTypeCheck | null = null;
