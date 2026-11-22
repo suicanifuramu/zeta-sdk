@@ -1,0 +1,160 @@
+# zeta-sdk — Design
+
+Source of truth for API behavior: `docs/api-spec.md`. The reference implementation lives in
+`zeta/` (read-only, git-ignored). This document fixes the SDK architecture so that several
+contributors can work in parallel without conflicts.
+
+## Goals
+
+- TypeScript SDK for `https://api.zeta-ai.io`, covering **all 96 endpoints** in api-spec §5.17,
+  the auth lifecycle (§3), error handling (§4) and SSE streaming (§6).
+- Zero runtime dependencies. Runs on Node.js >= 18 and modern browsers (global `fetch`,
+  `ReadableStream`, `TextDecoder`, `FormData`, `Blob`, `crypto.getRandomValues`).
+- ESM only. `strict` TypeScript. No `any` in public API (use `unknown` where the server shape is
+  unknown, exactly as the reference does).
+- No global/module-level state: everything lives on a `ZetaClient` instance (the reference uses
+  module globals + localStorage; the SDK replaces those with instance state + pluggable storage).
+- No DOM/React/localStorage usage. No `console.*` unless a `logger` option is given.
+
+## Tooling
+
+- pnpm, TypeScript ~5.9, `tsc` build to `dist/` (ESM + `.d.ts`), `vitest` for tests.
+- `tsconfig.json`: `target ES2022`, `module NodeNext`, `moduleResolution NodeNext`, `strict`,
+  `declaration`, `verbatimModuleSyntax`, `lib ["ES2022", "DOM", "DOM.Iterable"]`.
+  Relative imports use the `.js` extension.
+- Scripts: `build`, `typecheck` (`tsc --noEmit`), `test` (`vitest run`).
+- `package.json`: `"name": "zeta-sdk"`, `"type": "module"`, `"private": true`, `exports` map with
+  `"."` -> `dist/index.js` (+ types), `"engines": { "node": ">=18" }`.
+
+## Layout
+
+```
+src/
+  index.ts                 public exports (client, errors, types, helpers)
+  client.ts                ZetaClient: options, owns HttpClient + TokenManager, exposes resources
+  core/
+    errors.ts              ZetaError (base), ZetaApiError, ZetaAuthError, ZetaStreamError
+    headers.ts             buildCommonHeaders(), language mapping, sentry trace/baggage
+    jwt.ts                 decodeJwtPayload(), getTokenExpiry()
+    tokens.ts              TokenManager (single-flight refresh, expiry, rotation, import parsing)
+    storage.ts             TokenStore interface + MemoryTokenStore
+    http.ts                HttpClient: request<T>(), stream(), multipart(); 401 + APP_UPDATE retry
+    sse.ts                 parseSSE(ReadableStream) -> AsyncIterable<unknown>; ZetaStream<T>
+    multipart.ts           FileInput type + toFormData helpers
+    version.ts             DEFAULT_APP_VERSION = "3.51.94"
+  resources/
+    base.ts                abstract class Resource { constructor(protected http: HttpClient) }
+    account.ts             AccountResource       (§5.2: users/me, coin, zeta-pass, notifications,
+                                                  app-push, store, sessionOverview)
+    discovery.ts           DiscoveryResource     (§5.3)
+    search.ts              SearchResource        (§5.4)
+    plots.ts               PlotsResource         (§5.5)
+    rooms.ts               RoomsResource         (§5.6)
+    messages.ts            MessagesResource      (§5.7 incl. send/regen streams)
+    recommendations.ts     RecommendationsResource (§5.8)
+    chat-profiles.ts       ChatProfilesResource  (§5.9)
+    quiz.ts                QuizResource          (§5.10)
+    creator/
+      index.ts             CreatorResource aggregating the sub-resources below
+      plots.ts             CreatorPlotsResource      (§5.11)
+      profile-images.ts    CreatorProfileImagesResource (§5.12)
+      images.ts            CreatorImagesResource     (§5.13)
+      example-chat.ts      CreatorExampleChatResource (§5.14)
+      lorebooks.ts         CreatorLorebooksResource  (§5.15)
+      plugins.ts           CreatorPluginsResource    (§5.16)
+  types/
+    index.ts               re-exports
+    *.ts                   all types from api-spec §7 (types.ts, schemas.ts as plain TS types —
+                           no zod at runtime, api.ts extra types), split by domain
+  helpers/
+    image-url.ts, cyoa.ts, info-box.ts, plot-limits.ts, ... (pure functions from api-spec §8)
+test/
+  helpers/mock-fetch.ts    scripted fetch mock recording requests
+  core/*.test.ts
+  resources/*.test.ts
+```
+
+## Client API
+
+```ts
+const zeta = new ZetaClient({
+  deviceId: "…",                 // required (x-sticky + refresh body)
+  refreshToken: "…",             // optional if accessToken given
+  accessToken: "…",              // optional
+  tokenStore?: TokenStore,       // default MemoryTokenStore seeded from the options above
+  onTokens?: (t: { accessToken: string; refreshToken: string | null }) => void | Promise<void>,
+                                 // fired after every successful refresh (persist rotated token!)
+  language?: "JAPANESE" | "ENGLISH" | "KOREAN",  // default: from Intl locale, spec §2 mapping
+  appVersion?: string,           // default DEFAULT_APP_VERSION; auto-bumped on APP_UPDATE_REQUIRED
+  onAppVersionChange?: (v: string) => void,
+  baseUrl?: string,              // default "https://api.zeta-ai.io"
+  fetch?: typeof fetch,          // default globalThis.fetch
+  sentryHeaders?: boolean,       // default true (mimic reference: sentry-trace + baggage)
+  headers?: Record<string, string>, // extra headers merged last (before Authorization)
+  logger?: { debug?(...a: unknown[]): void; warn?(...a: unknown[]): void },
+})
+
+zeta.account.getMe()
+zeta.rooms.create(...)
+zeta.messages.stream(roomId, body, { signal })   // -> ZetaStream<ChatStreamEvent>
+zeta.messages.send(roomId, body, { signal, onEvent }) // consumes stream -> ChatStreamResult
+zeta.creator.plots.list(...)
+zeta.auth.refresh({ force?: boolean })           // exposes TokenManager operations
+zeta.auth.getState()
+ZetaClient.parseCredentials(input: string)       // cookie string / JSON / bare token (spec §3.1)
+```
+
+Method naming: short, verb-first, resource-scoped (`rooms.get`, `rooms.list`, `rooms.delete`,
+`messages.list`, `messages.edit`, `chatProfiles.user.create`, …). Every method's JSDoc states
+`METHOD /path` and the reference function name (e.g. `@see api.ts:getRooms`). Keep parameter
+semantics/defaults identical to the reference (same default `limit`s, same query names), but take
+an options object when there are more than two optional parameters.
+
+## Core behavior (must match api-spec §2–§4, §6)
+
+- `HttpClient.request<T>(method, path, { query?, body?, headers?, signal?, auth? = true })`
+  - query: skip `undefined`/`null`; arrays repeated as `key=a&key=b` unless the spec says otherwise.
+  - JSON body -> `Content-Type: application/json`. No body -> no Content-Type.
+  - Before the call: `await tokens.ensureAccessToken()` when `auth` is true (refresh if <= 30 s left).
+  - 401 (and `auth`): `tokens.refresh({ force: true })` then retry exactly once.
+  - 400 with `code === "APP_UPDATE_REQUIRED"`: parse `data` (string -> JSON.parse again), read
+    `minimumRequiredVersion`; if present and different, update the instance app version, fire
+    `onAppVersionChange`, retry exactly once.
+  - Non-2xx -> `ZetaApiError { status, code, serverMessage, body (raw text), method, path }`.
+  - 2xx -> `text ? JSON.parse(text) : {}` (the reference treats empty as `{}`), typed `T`.
+- `HttpClient.multipart<T>(method, path, form: FormData, opts)` — same pipeline, no Content-Type.
+- `HttpClient.stream(path, body | undefined, { signal })` — POST with `accept: text/event-stream`,
+  `Content-Type: application/json`, same 401/version retry; returns `Response`.
+- `parseSSE`: implements spec §6.2 exactly (line split on `\r?\n`, ignore comments/non-`data:`
+  lines, skip `[DONE]`, JSON parse per `data:` line, flush remaining buffer). Parse failures are
+  reported via `logger.warn` and skipped. Abort -> iteration ends silently.
+- `ZetaStream<T>`: `AsyncIterable<T>` + `abort()`; consumes the body once.
+- `TokenManager`:
+  - refresh: `POST /v1/auth/tokens` body `{ deviceId, type: "refresh", refreshToken }`, no
+    Authorization; single-flight; when not forced and the current token has > 10 min left, return it.
+  - 401/403 from refresh -> clear access + refresh tokens in the store, throw `ZetaAuthError`.
+  - missing `accessToken` in response -> `ZetaAuthError`.
+  - rotation: store `refreshToken` when present; call `onTokens`.
+  - No background timers (no `scheduleRefresh`); refresh is lazy via `ensureAccessToken`.
+- Headers: exactly spec §2 (lowercase `accept`, `x-client-version`, `x-client-native-version`,
+  `x-client-type: app`, `x-device-type: android`, `x-user-language`, `x-sticky: <deviceId>`,
+  `sentry-trace`, `baggage`). Per-call overrides allowed (search autocomplete uses
+  `x-client-type: web`, `x-device-type: pc_web`). Use the same Sentry public key constant as the
+  reference `headers.ts`.
+
+## Testing
+
+- Every endpoint: at least one test asserting method, URL (path + query) and JSON/multipart body,
+  using `test/helpers/mock-fetch.ts`.
+- Core: refresh single-flight, 401 retry once, APP_UPDATE_REQUIRED retry once, error parsing,
+  SSE parsing across chunk boundaries / CRLF / comments / `[DONE]` / trailing buffer, abort.
+- No real network in tests.
+
+## Deviations
+
+- `AuthState.gender` is always an empty string. The SDK stores only tokens (`TokenStore`); the
+  reference reads the gender from `localStorage`, which the SDK deliberately does not use.
+- Sentry trace ids are generated per request rather than per route transaction. The SDK has no
+  router/transaction concept, so `sentry-trace` and `baggage` keep the reference format but use a
+  fresh trace id for each call (a fresh span id per request already matches the reference).
+
