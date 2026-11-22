@@ -68,6 +68,40 @@ export interface ApiMessagesResponse {
   messages?: RuntimeMessage[];
 }
 
+export interface MessagesListOptions {
+  /** Defaults to 30. */
+  limit?: number;
+  /**
+   * Oldest message id currently loaded. It is sent as
+   * `encodeURIComponent(`${roomId}:${cursor}`)`; omit for the latest page.
+   */
+  cursor?: string;
+  signal?: AbortSignal;
+}
+
+export interface CandidatesListOptions {
+  /** Defaults to 100. */
+  limit?: number;
+  signal?: AbortSignal;
+}
+
+/** Body of `POST /v1/rooms/{roomId}/messages/stream`. */
+export interface SendMessageBody {
+  /** Defaults to `"TEXT"`. */
+  type?: "TEXT";
+  text: string;
+}
+
+export interface EditMessageOptions {
+  /** Defaults to `crypto.randomUUID()`. */
+  requestId?: string;
+  signal?: AbortSignal;
+}
+
+export interface MessageRequestOptions {
+  signal?: AbortSignal;
+}
+
 export interface CandidatesResponse {
   candidates?: Candidate[];
 }

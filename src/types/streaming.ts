@@ -1,4 +1,5 @@
 import type {
+  Candidate,
   ContentItem,
   CyoaPayload,
   InfoBoxCharacter,
@@ -41,8 +42,54 @@ export interface ChatStreamEvent {
   };
 }
 
-/** One SSE event from `POST /v1/plots/{plotId}/example-chat` (api-spec §6.4). */
-export interface ExampleChatStreamEvent {
+/** The final `replyMessage` carried by a chat stream event. */
+export type ChatStreamReplyMessage = NonNullable<ChatStreamEvent["replyMessage"]>;
+
+/** Per-call options of `messages.stream` / `messages.regenerateStream`. */
+export interface ChatStreamRequestOptions {
+  signal?: AbortSignal;
+}
+
+/** Options of the high-level `messages.send` / `messages.regenerate` helpers. */
+export interface ChatStreamRunOptions extends ChatStreamRequestOptions {
+  /** Called for every parsed SSE event, in order. */
+  onEvent?: (event: ChatStreamEvent) => void;
+}
+
+/**
+ * Result of consuming a chat stream.
+ *
+ * `contents` is the last cumulative `chunkMessage.contents` snapshot (or the
+ * final `replyMessage.contents`), `error` is the first `ERROR` / `CHAT_ERROR`
+ * event, and `events` counts every event handed to `onEvent`.
+ */
+export interface ChatStreamResult {
+  /** Final `replyMessage`, or null when the stream never sent one. */
+  message: ChatStreamReplyMessage | null;
+  contents: ContentItem[];
+  /** First `event === "ERROR"` / `type === "CHAT_ERROR"` event, or null. */
+  error: ChatStreamEvent | null;
+  /** Number of parsed SSE events. */
+  events: number;
+}
+
+export interface ChatRegenerateOptions extends ChatStreamRunOptions {
+  /**
+   * Fetch the candidates and select the newest one after the stream, like the
+   * reference regenerate flow (default true).
+   */
+  selectNewest?: boolean;
+}
+
+/** Result of `messages.regenerate`: the stream result plus the selected candidate. */
+export interface ChatRegenerateResult extends ChatStreamResult {
+  /** Newest candidate selected after the stream, or null. */
+  candidate: Candidate | null;
+  /** Failure while fetching/selecting the newest candidate (the stream itself succeeded). */
+  postProcessError: unknown;
+}
+
+/** One SSE event from `POST /v1/plots/{plotId}/example-chat` (api-spec §6.4). */export interface ExampleChatStreamEvent {
   /** "IN_PROGRESS" | "EXAMPLE_CHAT_COMPLETE" are used by the client. */
   event: string;
   chunkMessage?: {

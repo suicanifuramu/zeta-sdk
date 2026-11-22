@@ -12,6 +12,21 @@ export interface ApiRankingResponse {
   roomId?: string;
 }
 
+/** Options for `GET /v1/plots/ranking` (`api.ts:getRanking`). */
+export interface PlotRankingOptions {
+  /** `TREND` is translated to `TRENDING`. Defaults to `"BEST"`. */
+  type?: string;
+  /** Defaults to 20. */
+  limit?: number;
+  /** Genre filter values, comma separated. Defaults to `"all"`. */
+  filterValues?: string;
+  /**
+   * Defaults to `"MALE"`. The reference reads a stored gender and falls back to
+   * `MALE`; the SDK has no gender state, so `MALE` is the default here too.
+   */
+  gender?: string;
+}
+
 export interface SpecialCurationResponse {
   plots?: Plot[];
   banners?: Banner[];
