@@ -54,6 +54,10 @@ export class ZetaAuthError extends ZetaError {
 export interface ZetaStreamErrorInit {
   path?: string;
   status?: number;
+  /** Parsed body `code` when it is a string. */
+  code?: string | null;
+  /** Parsed body `message` when it is a string. */
+  serverMessage?: string | null;
   body?: string;
   cause?: unknown;
 }
@@ -62,12 +66,16 @@ export interface ZetaStreamErrorInit {
 export class ZetaStreamError extends ZetaError {
   readonly path?: string;
   readonly status?: number;
+  readonly code: string | null;
+  readonly serverMessage: string | null;
   readonly body?: string;
 
   constructor(message: string, options: ZetaStreamErrorInit = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     if (options.path !== undefined) this.path = options.path;
     if (options.status !== undefined) this.status = options.status;
+    this.code = options.code ?? null;
+    this.serverMessage = options.serverMessage ?? null;
     if (options.body !== undefined) this.body = options.body;
   }
 }

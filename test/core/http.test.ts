@@ -180,6 +180,10 @@ describe("HttpClient", () => {
       },
     });
 
+    expect(mock.calls[0]!.url).toBe(
+      "https://api.test.invalid/v1/search?fixed=1&limit=20" +
+        "&cursor=a%3Ab%20c&tags=x&tags=y&enabled=false&zero=0",
+    );
     const url = new URL(mock.calls[0]!.url);
     expect(url.pathname).toBe("/v1/search");
     expect(url.searchParams.get("fixed")).toBe("1");
@@ -264,5 +268,66 @@ describe("HttpClient", () => {
     await expect(
       http.stream("/v1/plots/p1/example-chat", { messages: [] }),
     ).rejects.toBeInstanceOf(ZetaStreamError);
+  });
+
+  it("parses code and serverMessage on any non-2xx stream response", async () => {
+    const body = JSON.stringify({
+      code: "SOMETHING_FAILED",
+      message: "server exploded",
+    });
+    const mock = createMockFetch([{ status: 500, body }]);
+    const { http } = createTestHttp({
+      mock,
+      accessToken: makeAccessToken(60 * 60 * 1000),
+    });
+
+    const error = (await http
+      .stream("/v1/plots/p1/example-chat", { messages: [] })
+      .catch((caught: unknown) => caught)) as ZetaStreamError;
+
+    expect(error).toBeInstanceOf(ZetaStreamError);
+    expect(error.status).toBe(500);
+    expect(error.code).toBe("SOMETHING_FAILED");
+    expect(error.serverMessage).toBe("server exploded");
+    expect(error.body).toBe(body);
+    expect(error.path).toBe("/v1/plots/p1/example-chat");
+    expect(error.message).toBe("POST /v1/plots/p1/example-chat -> 500");
+  });
+
+  it("keeps the 400 message format and parses the stream error body", async () => {
+    const body = JSON.stringify({ code: "BAD_REQUEST", message: "nope" });
+    const mock = createMockFetch([{ status: 400, body }]);
+    const { http } = createTestHttp({
+      mock,
+      accessToken: makeAccessToken(60 * 60 * 1000),
+    });
+
+    const error = (await http
+      .stream("/v1/plots/p1/example-chat", { messages: [] })
+      .catch((caught: unknown) => caught)) as ZetaStreamError;
+
+    expect(error.code).toBe("BAD_REQUEST");
+    expect(error.serverMessage).toBe("nope");
+    expect(error.message).toBe(
+      `POST /v1/plots/p1/example-chat -> 400: ${body.slice(0, 160)}`,
+    );
+  });
+
+  it("handles non-JSON stream error bodies", async () => {
+    const mock = createMockFetch([{ status: 502, body: "bad gateway" }]);
+    const { http } = createTestHttp({
+      mock,
+      accessToken: makeAccessToken(60 * 60 * 1000),
+    });
+
+    const error = (await http
+      .stream("/v1/rooms/r1/messages/stream", { text: "hi" })
+      .catch((caught: unknown) => caught)) as ZetaStreamError;
+
+    expect(error.status).toBe(502);
+    expect(error.code).toBeNull();
+    expect(error.serverMessage).toBeNull();
+    expect(error.body).toBe("bad gateway");
+    expect(error.message).toBe("POST /v1/rooms/r1/messages/stream -> 502");
   });
 });

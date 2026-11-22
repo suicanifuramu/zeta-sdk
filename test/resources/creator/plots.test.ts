@@ -177,7 +177,7 @@ describe("CreatorPlotsResource", () => {
     expect(result).toEqual(["bad", "worse"]);
     expect(mock.calls[0]!.method).toBe("GET");
     expect(mock.calls[0]!.url).toBe(
-      `${TEST_BASE_URL}/v1/plots/check-name?name=hello+world`,
+      `${TEST_BASE_URL}/v1/plots/check-name?name=hello%20world`,
     );
   });
 

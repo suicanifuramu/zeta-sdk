@@ -1,3 +1,4 @@
+import { sleep } from "../core/sleep.js";
 import type { PlotDetailResponse } from "../types/plots.js";
 import type {
   ClaimQuizResponse,
@@ -101,15 +102,17 @@ export class QuizResource extends Resource {
    * re-fetches after 500 ms, then claims the reward, retrying once after 2000 ms
    * when it just joined.
    *
-   * No timers or console output: pass `wait` to supply a real delay; the default
-   * resolves immediately. The returned object describes what happened.
+   * The default `wait` is a real `sleep` (the server needs the delay), and an
+   * aborted signal rejects that wait. The returned object describes what happened.
    *
    * @see quiz-client.ts:runQuizAutomation
    */
   async autoParticipate(
     options: QuizAutoParticipateOptions = {},
   ): Promise<QuizAutoParticipateResult> {
-    const wait = options.wait ?? ((): Promise<void> => Promise.resolve());
+    const wait = options.wait ?? sleep;
+    const delay = (ms: number): Promise<void> =>
+      options.signal ? wait(ms, options.signal) : wait(ms);
     const result: QuizAutoParticipateResult = {
       outcome: "error",
       message: "",
@@ -167,7 +170,7 @@ export class QuizResource extends Resource {
         justJoined = true;
         result.justJoined = true;
 
-        await wait(500);
+        await delay(500);
         data = await this.get({ signal: options.signal });
         result.quiz = data;
       }
@@ -214,7 +217,7 @@ export class QuizResource extends Resource {
           };
         }
 
-        await wait(2000);
+        await delay(2000);
         try {
           const claim = await this.claim(quizId, { signal: options.signal });
           result.claim = claim;

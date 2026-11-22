@@ -1,4 +1,5 @@
 import { ZetaError } from "../../core/errors.js";
+import { sleep } from "../../core/sleep.js";
 import type {
   ProfileImageHistoryResponse,
   ProfileImageJobStatus,
@@ -17,10 +18,6 @@ const POLL_INITIAL_DELAY_MS = 1000;
 const POLL_INTERVAL_MS = 5000;
 /** Maximum number of job status polls. */
 const POLL_MAX_ATTEMPTS = 120;
-
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** Body of `POST /v1/plots/profile-image/{plotId}/job/register`. */
 export interface RegisterProfileImageJobsBody {
@@ -49,8 +46,8 @@ export interface WaitForJobOptions extends CreatorProfileImagesRequestOptions {
   intervalMs?: number;
   /** Overall polling budget. Defaults to 120 × 5000 ms. */
   timeoutMs?: number;
-  /** Delay function. Defaults to `setTimeout`; inject a no-op in tests. */
-  sleep?: (ms: number) => Promise<void>;
+  /** Delay function. Defaults to `sleep`; inject a no-op in tests. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /** Profile-image generation endpoints (§5.12). */
@@ -193,8 +190,10 @@ export class CreatorProfileImagesResource extends Resource {
     jobId: string,
     options: WaitForJobOptions = {},
   ): Promise<ProfileImageResult> {
-    const sleep = options.sleep ?? defaultSleep;
+    const wait = options.sleep ?? sleep;
     const signal = options.signal;
+    const delay = (ms: number): Promise<void> =>
+      signal ? wait(ms, signal) : wait(ms);
     const intervalMs = Math.max(1, options.intervalMs ?? POLL_INTERVAL_MS);
     const timeoutMs = options.timeoutMs ?? POLL_MAX_ATTEMPTS * POLL_INTERVAL_MS;
     const maxAttempts = Math.max(
@@ -203,7 +202,7 @@ export class CreatorProfileImagesResource extends Resource {
     );
 
     throwIfAborted(signal);
-    await sleep(POLL_INITIAL_DELAY_MS);
+    await delay(POLL_INITIAL_DELAY_MS);
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       throwIfAborted(signal);
@@ -227,7 +226,7 @@ export class CreatorProfileImagesResource extends Resource {
         throw new ZetaError("生成に失敗しました");
       }
 
-      if (attempt < maxAttempts - 1) await sleep(intervalMs);
+      if (attempt < maxAttempts - 1) await delay(intervalMs);
     }
 
     throw new ZetaError(

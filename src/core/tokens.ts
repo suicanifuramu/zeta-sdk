@@ -300,7 +300,15 @@ export class TokenManager {
       }
     }
 
-    await this.onTokens?.({ accessToken, refreshToken: nextRefreshToken });
+    if (this.onTokens) {
+      try {
+        await this.onTokens({ accessToken, refreshToken: nextRefreshToken });
+      } catch (error) {
+        // The tokens are already stored; a failing persister must not fail the
+        // refresh (the caller would otherwise see a stale auth state).
+        this.logger?.warn?.("[auth] onTokens callback failed", error);
+      }
+    }
 
     return accessToken;
   }

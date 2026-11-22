@@ -1,5 +1,6 @@
 import { ZetaApiError, ZetaError } from "../../core/errors.js";
 import type { QueryParams } from "../../core/http.js";
+import { sleep } from "../../core/sleep.js";
 import type {
   CreatorPlot,
   CreatorPlotListResponse,
@@ -24,10 +25,6 @@ const DELETED_STATUSES: ReadonlySet<string> = new Set([
 const DELETE_FAILED_MESSAGE =
   "プロットを削除できませんでした。もう一度お試しください。";
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /** Parameters of `GET /v1/plots/creator`. */
 export interface ListCreatorPlotsParams {
   /** `PRERELEASE` (drafts) or `RELEASE` (published). */
@@ -46,8 +43,8 @@ export interface CreatorPlotsRequestOptions {
 
 /** Options of {@link CreatorPlotsResource.deleteAndVerify}. */
 export interface DeleteAndVerifyOptions extends CreatorPlotsRequestOptions {
-  /** Delay function. Defaults to `setTimeout`; inject a no-op in tests. */
-  sleep?: (ms: number) => Promise<void>;
+  /** Delay function. Defaults to `sleep`; inject a no-op in tests. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Waits before the 2nd and 3rd DELETE. Defaults to `[2000, 4000]`. */
   backoffMs?: readonly number[];
   /** Wait before the confirming second GET. Defaults to 2000. */
@@ -270,7 +267,9 @@ export class CreatorPlotsResource extends Resource {
     plotId: string,
     options: DeleteAndVerifyOptions = {},
   ): Promise<void> {
-    const sleep = options.sleep ?? defaultSleep;
+    const wait = options.sleep ?? sleep;
+    const delay = (ms: number): Promise<void> =>
+      options.signal ? wait(ms, options.signal) : wait(ms);
     const backoff = options.backoffMs ?? DELETE_BACKOFF_MS;
     const confirmMs = options.confirmMs ?? DELETE_CONFIRM_MS;
     const attempts = backoff.length + 1;
@@ -286,12 +285,12 @@ export class CreatorPlotsResource extends Resource {
       }
 
       if (await this.isGone(plotId, options.signal)) {
-        await sleep(confirmMs);
+        await delay(confirmMs);
         if (await this.isGone(plotId, options.signal)) return;
       }
 
       if (attempt < backoff.length) {
-        await sleep(backoff[attempt] ?? 0);
+        await delay(backoff[attempt] ?? 0);
       }
     }
 

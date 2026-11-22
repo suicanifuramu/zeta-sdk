@@ -56,22 +56,31 @@ function hasHeader(headers: Record<string, string>, name: string): boolean {
   return Object.keys(headers).some((key) => key.toLowerCase() === lower);
 }
 
+function appendQuery(
+  parts: string[],
+  key: string,
+  value: QueryScalar,
+): void {
+  parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+}
+
+/**
+ * Serializes the query with `encodeURIComponent` (space -> `%20`, never `+`),
+ * matching the reference client rather than `URLSearchParams`.
+ */
 function buildPath(path: string, query?: QueryParams): string {
   if (!query) return path;
-  const search = new URLSearchParams();
+  const parts: string[] = [];
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null) continue;
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (item !== undefined && item !== null) search.append(key, String(item));
-      }
+    if (typeof value === "object") {
+      for (const item of value) appendQuery(parts, key, item);
       continue;
     }
-    search.append(key, String(value));
+    appendQuery(parts, key, value);
   }
-  const qs = search.toString();
-  if (!qs) return path;
-  return `${path}${path.includes("?") ? "&" : "?"}${qs}`;
+  if (parts.length === 0) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}${parts.join("&")}`;
 }
 
 function parseErrorBody(text: string): {
@@ -231,17 +240,12 @@ export class HttpClient {
           this.setAppVersion(minVersion);
           continue;
         }
-        throw new ZetaStreamError(
-          `POST ${requestPath} -> 400: ${truncate(text)}`,
-          { path: requestPath, status: 400, body: text },
-        );
+        throw this.streamError(requestPath, 400, text);
       }
 
       if (!response.ok) {
-        throw new ZetaStreamError(
-          `POST ${requestPath} -> ${response.status}`,
-          { path: requestPath, status: response.status },
-        );
+        const text = await response.text().catch(() => "");
+        throw this.streamError(requestPath, response.status, text);
       }
 
       return response;
@@ -332,6 +336,29 @@ export class HttpClient {
       `[http] app version updated: ${previous} -> ${version}`,
     );
     this.onAppVersionChange?.(version);
+  }
+
+  /**
+   * SSE failures keep the spec message format (`POST path -> status`, with the
+   * body only on 400) but still expose the parsed `code`/`serverMessage`.
+   */
+  private streamError(
+    path: string,
+    status: number,
+    text: string,
+  ): ZetaStreamError {
+    const parsed = parseErrorBody(text);
+    const message =
+      status === 400
+        ? `POST ${path} -> 400: ${truncate(text)}`
+        : `POST ${path} -> ${status}`;
+    return new ZetaStreamError(message, {
+      path,
+      status,
+      code: parsed.code,
+      serverMessage: parsed.message,
+      body: text,
+    });
   }
 
   private apiError(

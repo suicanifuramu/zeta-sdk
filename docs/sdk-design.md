@@ -22,7 +22,7 @@ contributors can work in parallel without conflicts.
 - `tsconfig.json`: `target ES2022`, `module NodeNext`, `moduleResolution NodeNext`, `strict`,
   `declaration`, `verbatimModuleSyntax`, `lib ["ES2022", "DOM", "DOM.Iterable"]`.
   Relative imports use the `.js` extension.
-- Scripts: `build`, `typecheck` (`tsc --noEmit`), `test` (`vitest run`).
+- Scripts: `build`, `typecheck` (`tsc --noEmit`), `typecheck:examples`, `test` (`vitest run`).
 - `package.json`: `"name": "zeta-sdk"`, `"type": "module"`, `"private": true`, `exports` map with
   `"."` -> `dist/index.js` (+ types), `"engines": { "node": ">=18" }`.
 
@@ -42,6 +42,7 @@ src/
     sse.ts                 parseSSE(ReadableStream) -> AsyncIterable<unknown>; ZetaStream<T>
     multipart.ts           FileInput type + toFormData helpers
     version.ts             DEFAULT_APP_VERSION = "3.51.94"
+    sleep.ts               sleep(ms, signal?) used as the default flow delay
   resources/
     base.ts                abstract class Resource { constructor(protected http: HttpClient) }
     account.ts             AccountResource       (§5.2: users/me, coin, zeta-pass, notifications,
@@ -113,7 +114,8 @@ an options object when there are more than two optional parameters.
 ## Core behavior (must match api-spec §2–§4, §6)
 
 - `HttpClient.request<T>(method, path, { query?, body?, headers?, signal?, auth? = true })`
-  - query: skip `undefined`/`null`; arrays repeated as `key=a&key=b` unless the spec says otherwise.
+  - query: skip `undefined`/`null`; arrays repeated as `key=a&key=b` unless the spec says otherwise;
+    keys and values are encoded with `encodeURIComponent` (see Deviations).
   - JSON body -> `Content-Type: application/json`. No body -> no Content-Type.
   - Before the call: `await tokens.ensureAccessToken()` when `auth` is true (refresh if <= 30 s left).
   - 401 (and `auth`): `tokens.refresh({ force: true })` then retry exactly once.
@@ -157,4 +159,27 @@ an options object when there are more than two optional parameters.
 - Sentry trace ids are generated per request rather than per route transaction. The SDK has no
   router/transaction concept, so `sentry-trace` and `baggage` keep the reference format but use a
   fresh trace id for each call (a fresh span id per request already matches the reference).
+- `discovery.getRanking` defaults `gender` to `"MALE"`. The reference reads a gender persisted in
+  `localStorage`; the SDK stores no gender, so callers pass `gender` explicitly to override.
+- `rooms.startNewChat` returns the fetched plot (`StartNewChatResult.plot`) instead of writing the
+  plot name/image to `sessionStorage` and preloading images, which the reference UI does. Pass
+  `includePlot: false` to skip the parallel plot fetch.
+- Query strings are serialized with `encodeURIComponent` for every key and value, like the
+  reference (`space -> %20`, `, -> %2C`, `: -> %3A`), not with `URLSearchParams` (`space -> +`).
+  `null`/`undefined` are still skipped and arrays are still repeated as `key=a&key=b`.
+- The validation helpers return every issue instead of the first one:
+  `collectLimitIssues` / `publishIssues` return all `LimitIssue[]`, and
+  `validatePlotChatProfileInput` returns all `ProfileInputIssue[]`. The reference helpers stop at
+  the first problem.
+- `formatMessageText("")` returns `[]`; the reference returns `null` for empty input.
+- `quiz.autoParticipate`, `creator.plots.deleteAndVerify` and
+  `creator.profileImages.waitForJob` default to a real `sleep` (500/2000 ms, 2/4 s backoff and
+  5 s polling). The reference always waits for these server-side state changes; tests inject a
+  fake `wait`/`sleep`. `sleep(ms, signal)` clears its timer and rejects with the signal reason when
+  aborted.
+- A throwing/rejecting `onTokens` callback is logged with `logger.warn` and does not fail the
+  refresh: the rotated tokens are already stored, and failing the request would leave the caller
+  with a stale auth state.
+- `ZetaStreamError` exposes `code` and `serverMessage` parsed from the response body for every
+  non-2xx status (the message format stays `POST <path> -> <status>`, with the body only on 400).
 

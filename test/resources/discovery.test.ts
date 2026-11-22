@@ -37,7 +37,7 @@ describe("DiscoveryResource", () => {
 
     await discovery.getHome({ limit: 20, cursor: "a b:c" });
 
-    expectGet(mock, "/v1/infinite-plots?limit=20&cursor=a+b%3Ac");
+    expectGet(mock, "/v1/infinite-plots?limit=20&cursor=a%20b%3Ac");
   });
 
   it("getSpecialCuration returns the curation", async () => {

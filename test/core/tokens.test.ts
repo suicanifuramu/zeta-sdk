@@ -153,6 +153,45 @@ describe("TokenManager", () => {
     });
   });
 
+  it.each([
+    [
+      "throws",
+      (): void => {
+        throw new Error("disk full");
+      },
+    ],
+    ["rejects", (): Promise<void> => Promise.reject(new Error("disk full"))],
+  ])(
+    "keeps the refresh successful when onTokens %s",
+    async (_label, handler) => {
+      const next = makeAccessToken(60 * 60 * 1000);
+      const warn = vi.fn();
+      const onTokens = vi.fn(handler);
+      const mock = createMockFetch([
+        {
+          body: JSON.stringify({
+            accessToken: next,
+            refreshToken: "refresh-rotated-fake",
+          }),
+        },
+      ]);
+      const { tokens } = createTestHttp({
+        mock,
+        refreshToken: "refresh-old-fake",
+        onTokens,
+        logger: { warn },
+      });
+
+      await expect(tokens.refresh({ force: true })).resolves.toBe(next);
+
+      expect(onTokens).toHaveBeenCalledTimes(1);
+      expect(tokens.getAccessToken()).toBe(next);
+      expect(tokens.getRefreshToken()).toBe("refresh-rotated-fake");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain("onTokens");
+    },
+  );
+
   it.each([401, 403])(
     "clears both tokens and throws ZetaAuthError on %i",
     async (status) => {

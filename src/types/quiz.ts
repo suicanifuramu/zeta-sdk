@@ -69,10 +69,10 @@ export type QuizAutoParticipateOutcome =
 export interface QuizAutoParticipateOptions extends QuizRequestOptions {
   /**
    * Wait implementation used between join/refetch (500 ms) and the claim retry
-   * (2000 ms). The SDK installs no timers, so the default resolves immediately;
-   * pass `(ms) => new Promise((r) => setTimeout(r, ms))` to mirror the reference.
+   * (2000 ms). Defaults to `sleep`, which really waits so the server can apply
+   * the join; inject a no-op in tests.
    */
-  wait?: (ms: number) => Promise<void>;
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /** Outcome of `quiz.autoParticipate` (port of `runQuizAutomation`). */

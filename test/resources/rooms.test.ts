@@ -27,7 +27,7 @@ describe("RoomsResource", () => {
     expect(mock.calls).toHaveLength(1);
     expect(mock.calls[0]!.method).toBe("GET");
     expect(mock.calls[0]!.url).toBe(
-      url("/v1/rooms/active-room-id?plotId=plot+1"),
+      url("/v1/rooms/active-room-id?plotId=plot%201"),
     );
     expect(mock.calls[0]!.body).toBeNull();
   });

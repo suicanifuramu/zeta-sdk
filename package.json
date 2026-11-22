@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Unofficial TypeScript SDK for the Zeta Chat API",
+  "keywords": [
+    "zeta",
+    "zeta-ai",
+    "sdk",
+    "typescript",
+    "api",
+    "sse",
+    "chat"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,14 +23,18 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
+  "sideEffects": false,
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepare": "pnpm build",
     "typecheck": "tsc --noEmit",
+    "typecheck:examples": "tsc -p tsconfig.examples.json",
     "test": "vitest run"
   },
   "devDependencies": {
