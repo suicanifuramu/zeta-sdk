@@ -87,8 +87,6 @@ export interface CandidatesListOptions {
 
 /** Body of `POST /v1/rooms/{roomId}/messages/stream`. */
 export interface SendMessageBody {
-  /** Defaults to `"TEXT"`. */
-  type?: "TEXT";
   text: string;
 }
 

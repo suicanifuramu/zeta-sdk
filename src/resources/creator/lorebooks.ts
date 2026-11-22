@@ -1,3 +1,4 @@
+import { path } from "../../core/path.js";
 import type {
   LorebookListResponse,
   LorebookSummary,
@@ -52,7 +53,7 @@ export class CreatorLorebooksResource extends Resource {
   ): Promise<LorebookSummary> {
     return this.http.request<LorebookSummary>(
       "GET",
-      `/v1/lorebooks/${encodeURIComponent(lorebookId)}`,
+      path`/v1/lorebooks/${lorebookId}`,
       { signal: options.signal },
     );
   }

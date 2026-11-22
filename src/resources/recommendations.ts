@@ -1,3 +1,4 @@
+import { path } from "../core/path.js";
 import type {
   RecommendQuotaResponse,
   RecommendedResponse,
@@ -25,7 +26,7 @@ export class RecommendationsResource extends Resource {
   ): Promise<RecommendedResponse> {
     return this.http.request<RecommendedResponse>(
       "GET",
-      `/v1/rooms/${roomId}/recommended-messages`,
+      path`/v1/rooms/${roomId}/recommended-messages`,
       { signal: options.signal },
     );
   }
@@ -43,7 +44,7 @@ export class RecommendationsResource extends Resource {
   ): Promise<RefreshRecommendedResponse> {
     return this.http.request<RefreshRecommendedResponse>(
       "POST",
-      `/v1/rooms/${roomId}/recommended-messages/multiple`,
+      path`/v1/rooms/${roomId}/recommended-messages/multiple`,
       { signal: options.signal },
     );
   }

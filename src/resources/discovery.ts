@@ -1,3 +1,4 @@
+import { path } from "../core/path.js";
 import type {
   ApiHomeResponse,
   ApiRankingResponse,
@@ -85,7 +86,7 @@ export class DiscoveryResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "GET",
-      `/v1/feature-flags/${encodeURIComponent(name)}`,
+      path`/v1/feature-flags/${name}`,
       { signal: options.signal },
     );
   }
@@ -122,9 +123,10 @@ export class DiscoveryResource extends Resource {
       type = "BEST",
       limit = 20,
       filterValues = "all",
-      gender = "MALE",
       signal,
     } = options;
+    const gender =
+      options.gender ?? (this.http.state.gender || "MALE");
     return this.http.request<ApiRankingResponse>("GET", "/v1/plots/ranking", {
       query: {
         limit,
@@ -168,7 +170,7 @@ export class DiscoveryResource extends Resource {
   ): Promise<SimilarPlotsResponse> {
     return this.http.request<SimilarPlotsResponse>(
       "GET",
-      `/v1/plots/${plotId}/similar-plots`,
+      path`/v1/plots/${plotId}/similar-plots`,
       { query: { limit }, signal: options.signal },
     );
   }

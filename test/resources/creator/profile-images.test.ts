@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ZetaError } from "../../../src/core/errors.js";
+import { ZetaApiError, ZetaError } from "../../../src/core/errors.js";
 import { CreatorProfileImagesResource } from "../../../src/resources/creator/profile-images.js";
 import { createTestHttp, TEST_BASE_URL } from "../../helpers/client.js";
 import { makeAccessToken } from "../../helpers/jwt.js";
@@ -197,7 +197,7 @@ describe("CreatorProfileImagesResource", () => {
     );
   });
 
-  it("waitForJob times out after the attempt budget", async () => {
+  it("waitForJob times out after the attempt budget, sleeping after the last check", async () => {
     const sleep = vi.fn(async (_ms: number) => {});
     const { mock, resource } = setup([
       { body: JSON.stringify({ status: "IN_PROGRESS" }) },
@@ -210,6 +210,20 @@ describe("CreatorProfileImagesResource", () => {
     ).rejects.toThrow("生成に時間がかかっています。履歴から後で確認できます");
 
     expect(mock.calls).toHaveLength(3);
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 10, 10, 10]);
+  });
+
+  it("waitForJob wraps a failing poll in a ZetaError with the cause", async () => {
+    const sleep = vi.fn(async (_ms: number) => {});
+    const { resource } = setup([{ status: 500, body: "boom" }]);
+
+    const error = (await resource
+      .waitForJob("job-1", { sleep })
+      .catch((caught: unknown) => caught)) as ZetaError;
+
+    expect(error).toBeInstanceOf(ZetaError);
+    expect(error.message).toBe("生成ジョブの状態を取得できませんでした");
+    expect(error.cause).toBeInstanceOf(ZetaApiError);
   });
 
   it("waitForJob stops immediately when the signal is aborted", async () => {

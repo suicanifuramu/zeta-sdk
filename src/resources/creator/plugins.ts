@@ -1,3 +1,4 @@
+import { path } from "../../core/path.js";
 import type {
   CommentWindowStatus,
   DiceTheme,
@@ -95,7 +96,7 @@ export class CreatorPluginsResource extends Resource {
   ): Promise<PlotPluginState[]> {
     const data = await this.http.request<PlotPluginsWire>(
       "GET",
-      `/v1/plots/${encodeURIComponent(plotId)}/plugins`,
+      path`/v1/plots/${plotId}/plugins`,
       { signal: options.signal },
     );
     return data.plugins.map((plugin) => ({
@@ -125,7 +126,7 @@ export class CreatorPluginsResource extends Resource {
     const data = await this.http.request<{
       pluginId: string;
       value?: unknown;
-    }>("PUT", `/v1/plots/${encodeURIComponent(plotId)}/plugins`, {
+    }>("PUT", path`/v1/plots/${plotId}/plugins`, {
       body: { pluginId, value },
       signal: options.signal,
     });
@@ -188,7 +189,7 @@ export class CreatorPluginsResource extends Resource {
   ): Promise<CommentWindowStatus> {
     const data = await this.http.request<CommentSettingWire>(
       "GET",
-      `/v1/creator/plots/${encodeURIComponent(plotId)}/comment-setting`,
+      path`/v1/creator/plots/${plotId}/comment-setting`,
       { signal: options.signal },
     );
     return normalizeCommentWindow(data.windowStatus);
@@ -209,7 +210,7 @@ export class CreatorPluginsResource extends Resource {
   ): Promise<CommentWindowStatus> {
     const data = await this.http.request<CommentSettingWire>(
       "PATCH",
-      `/v1/creator/plots/${encodeURIComponent(plotId)}/comment-setting`,
+      path`/v1/creator/plots/${plotId}/comment-setting`,
       { body: { status }, signal: options.signal },
     );
     return normalizeCommentWindow(data.windowStatus);

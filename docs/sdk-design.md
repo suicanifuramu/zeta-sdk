@@ -86,6 +86,7 @@ const zeta = new ZetaClient({
   onTokens?: (t: { accessToken: string; refreshToken: string | null }) => void | Promise<void>,
                                  // fired after every successful refresh (persist rotated token!)
   language?: "JAPANESE" | "ENGLISH" | "KOREAN",  // default: from Intl locale, spec §2 mapping
+  gender?: string,               // stored account gender (uppercased); ranking default
   appVersion?: string,           // default DEFAULT_APP_VERSION; auto-bumped on APP_UPDATE_REQUIRED
   onAppVersionChange?: (v: string) => void,
   baseUrl?: string,              // default "https://api.zeta-ai.io"
@@ -102,6 +103,9 @@ zeta.messages.send(roomId, body, { signal, onEvent }) // consumes stream -> Chat
 zeta.creator.plots.list(...)
 zeta.auth.refresh({ force?: boolean })           // exposes TokenManager operations
 zeta.auth.getState()
+zeta.gender                                      // stored account gender ("" when unknown)
+zeta.setGender("FEMALE")
+zeta.startSentryTransaction("Chat")              // new trace id + transaction name
 ZetaClient.parseCredentials(input: string)       // cookie string / JSON / bare token (spec §3.1)
 ```
 
@@ -116,7 +120,9 @@ an options object when there are more than two optional parameters.
 - `HttpClient.request<T>(method, path, { query?, body?, headers?, signal?, auth? = true })`
   - query: skip `undefined`/`null`; arrays repeated as `key=a&key=b` unless the spec says otherwise;
     keys and values are encoded with `encodeURIComponent` (see Deviations).
-  - JSON body -> `Content-Type: application/json`. No body -> no Content-Type.
+  - JSON body -> `Content-Type: application/json`. POST/PUT/PATCH/DELETE always send
+    `Content-Type: application/json`, with or without a body (like the reference
+    `post`/`put`/`patch`/`del` helpers); GET never does.
   - Before the call: `await tokens.ensureAccessToken()` when `auth` is true (refresh if <= 30 s left).
   - 401 (and `auth`): `tokens.refresh({ force: true })` then retry exactly once.
   - 400 with `code === "APP_UPDATE_REQUIRED"`: parse `data` (string -> JSON.parse again), read
@@ -142,7 +148,8 @@ an options object when there are more than two optional parameters.
   `x-client-type: app`, `x-device-type: android`, `x-user-language`, `x-sticky: <deviceId>`,
   `sentry-trace`, `baggage`). Per-call overrides allowed (search autocomplete uses
   `x-client-type: web`, `x-device-type: pc_web`). Use the same Sentry public key constant as the
-  reference `headers.ts`.
+  reference `headers.ts`. Each client keeps one trace id (generated at construction, reset by
+  `zeta.startSentryTransaction(name)`), with a fresh span id per request.
 
 ## Testing
 
@@ -154,16 +161,25 @@ an options object when there are more than two optional parameters.
 
 ## Deviations
 
-- `AuthState.gender` is always an empty string. The SDK stores only tokens (`TokenStore`); the
-  reference reads the gender from `localStorage`, which the SDK deliberately does not use.
-- Sentry trace ids are generated per request rather than per route transaction. The SDK has no
-  router/transaction concept, so `sentry-trace` and `baggage` keep the reference format but use a
-  fresh trace id for each call (a fresh span id per request already matches the reference).
-- `discovery.getRanking` defaults `gender` to `"MALE"`. The reference reads a gender persisted in
-  `localStorage`; the SDK stores no gender, so callers pass `gender` explicitly to override.
+- `AuthState.gender` comes from per-client state, not `localStorage`. `ZetaClientOptions.gender`
+  seeds it, `account.getMe()` stores `profile.gender` (uppercased) after the call (the reference
+  does this in `use-settings-session.ts`), and `zeta.setGender()` / `zeta.gender` mirror the
+  reference accessors. `""` means unknown.
+- Sentry trace ids are kept for the lifetime of one client instance (generated at construction)
+  and a fresh span id is generated per request, matching the reference module globals. The SDK has
+  no router, so `startSentryTransaction(name)` is the explicit way to start a new trace; the
+  transaction name defaults to `"Splash"` like the reference.
+- `discovery.getRanking` defaults `gender` to the explicit option, then the gender stored on the
+  client, then `"MALE"` (the reference's `getGender() || "MALE"`).
+- Every dynamic path segment is encoded with `encodeURIComponent` in every resource (via the
+  `path` tagged template in `src/core/path.ts`). The reference interpolates ids without encoding
+  in most helpers; normal ids produce identical URLs. The only observable difference is an id
+  containing `/`, `?`, `#`, a space or similar.
 - `rooms.startNewChat` returns the fetched plot (`StartNewChatResult.plot`) instead of writing the
   plot name/image to `sessionStorage` and preloading images, which the reference UI does. Pass
-  `includePlot: false` to skip the parallel plot fetch.
+  `includePlot: false` to skip the parallel plot fetch. The plot fetch is awaited before the
+  result resolves, and a missing room id after creation throws a `ZetaError`; the reference
+  returns silently after showing a toast (`new-chat.ts:43-46`).
 - Query strings are serialized with `encodeURIComponent` for every key and value, like the
   reference (`space -> %20`, `, -> %2C`, `: -> %3A`), not with `URLSearchParams` (`space -> +`).
   `null`/`undefined` are still skipped and arrays are still repeated as `key=a&key=b`.
@@ -177,6 +193,10 @@ an options object when there are more than two optional parameters.
   5 s polling). The reference always waits for these server-side state changes; tests inject a
   fake `wait`/`sleep`. `sleep(ms, signal)` clears its timer and rejects with the signal reason when
   aborted.
+- `creator.profileImages.waitForJob` matches the reference poll count: 120 job checks with a
+  5000 ms sleep after each check, including the last one (plus the initial 1000 ms). A failing
+  poll GET rejects with a `ZetaError` whose `cause` is the transport error; the reference marks
+  the job failed and returns instead of throwing.
 - A throwing/rejecting `onTokens` callback is logged with `logger.warn` and does not fail the
   refresh: the rotated tokens are already stored, and failing the request would leave the caller
   with a stale auth state.

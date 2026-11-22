@@ -42,7 +42,7 @@ process.once("SIGINT", () => {
 try {
   const stream = await client.messages.stream(
     roomId,
-    { type: "TEXT", text },
+    { text },
     { signal: controller.signal },
   );
 

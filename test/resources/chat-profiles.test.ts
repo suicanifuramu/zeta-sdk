@@ -171,18 +171,27 @@ describe("ChatProfilesResource", () => {
     );
   });
 
-  it("forwards cropCoordinates strings verbatim and omits them when absent", async () => {
-    const { mock, profiles } = setup([{ body: "{}" }, { body: "{}" }]);
+  it("forwards cropCoordinates strings verbatim and omits empty values", async () => {
+    const { mock, profiles } = setup([
+      { body: "{}" },
+      { body: "{}" },
+      { body: "{}" },
+      { body: "{}" },
+    ]);
 
     await profiles.user.uploadImage(new Blob(["a"]), {
       cropCoordinates: '{"minX":0,"minY":0,"maxX":10,"maxY":10}',
     });
     await profiles.room.uploadImage(new Blob(["b"]));
+    await profiles.room.uploadImage(new Blob(["c"]), { cropCoordinates: "" });
+    await profiles.user.uploadImage(new Blob(["d"]), { cropCoordinates: null });
 
     expect(mock.formData(0).get("cropCoordinates")).toBe(
       '{"minX":0,"minY":0,"maxX":10,"maxY":10}',
     );
     expect(mock.formData(1).get("cropCoordinates")).toBeNull();
+    expect(mock.formData(2).get("cropCoordinates")).toBeNull();
+    expect(mock.formData(3).get("cropCoordinates")).toBeNull();
   });
 
   it("selects a plot chat profile preset with all six fields", async () => {

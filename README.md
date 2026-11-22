@@ -93,6 +93,13 @@ console.log(plot.name);
 access token はリクエスト前に自動更新されます（残り 30 秒未満で更新、強制更新は
 `client.auth.refresh({ force: true })`）。401 のときは一度だけ再取得して再試行します。
 
+### レスポンスの検証について
+
+レスポンスは実行時に検証しません。参照実装は一部のレスポンスを zod で検証しますが、この
+SDK はパースした JSON をそのまま宣言した型として返します（参照実装が `?? []` で
+フォールバックする箇所は同じようにフォールバックします）。型と実際のレスポンスがずれる
+可能性は利用側で考慮してください。
+
 ## トークンの保存（onTokens / TokenStore）
 
 `POST /v1/auth/tokens` は refresh token をローテーションすることがあります。返ってきた
@@ -146,6 +153,7 @@ const client = new ZetaClient({ deviceId, tokenStore: store, onTokens: saveToken
 | `tokenStore` | `TokenStore` | `MemoryTokenStore` | トークンの保存先 |
 | `onTokens` | `(tokens) => void \| Promise<void>` | - | 更新成功ごとに呼ばれる。ローテーションの保存に使う |
 | `language` | `"JAPANESE" \| "ENGLISH" \| "KOREAN"` | `Intl` のロケールから判定 | `x-user-language` |
+| `gender` | `string` | - | 大文字の `"MALE"` / `"FEMALE"`。ランキングの既定値に使う |
 | `appVersion` | `string` | `DEFAULT_APP_VERSION` | `x-client-version`。`APP_UPDATE_REQUIRED` で自動更新 |
 | `onAppVersionChange` | `(version: string) => void` | - | バージョン自動更新時の通知 |
 | `baseUrl` | `string` | `https://api.zeta-ai.io` | API のベース URL |
@@ -153,6 +161,29 @@ const client = new ZetaClient({ deviceId, tokenStore: store, onTokens: saveToken
 | `sentryHeaders` | `boolean` | `true` | `sentry-trace` / `baggage` を送る |
 | `headers` | `Record<string, string>` | - | 共通ヘッダに追加（Authorization より前） |
 | `logger` | `{ debug?, warn? }` | - | SDK 内のログ出力先。`console` は直接使わない |
+
+## 性別（ランキングの既定値）と Sentry トランザクション
+
+`discovery.getRanking` の `gender` は、明示指定 → クライアントに保存された性別 → `"MALE"` の
+順で決まります。`account.getMe()` はレスポンスの `gender` を大文字にして保存します。参照実装
+の `setGender` と同じく、明示的に設定・消去できます。
+
+```ts
+await client.account.getMe(); // gender があれば保存される
+console.log(client.gender);   // "MALE" / "FEMALE" / ""
+client.setGender("female");   // "FEMALE" として保存
+client.setGender("");         // 消去
+client.auth.getState().gender; // 保存値（"" は不明）
+```
+
+Sentry の trace id はクライアント生成時に 1 つ作られ、以降のリクエストで共有されます
+（span id はリクエストごとに新規）。参照実装の `startSentryTransaction` に相当する
+`startSentryTransaction(name)` で trace を切り替えられます。`sentry-transaction` の既定値は
+`"Splash"` です。
+
+```ts
+client.startSentryTransaction("Chat");
+```
 
 ## リソース一覧
 
@@ -191,7 +222,6 @@ const client = new ZetaClient({ deviceId, tokenStore: store, onTokens: saveToken
 
 ```ts
 const stream = await client.messages.stream(roomId, {
-  type: "TEXT",
   text: "こんにちは",
 });
 
@@ -210,7 +240,7 @@ for await (const event of stream) {
 ```ts
 const result = await client.messages.send(
   roomId,
-  { type: "TEXT", text: "続きをどうぞ" },
+  { text: "続きをどうぞ" },
   {
     onEvent: (event) => {
       if (event.chunkMessage) console.log(event.chunkMessage.contents);
@@ -230,7 +260,7 @@ setTimeout(() => controller.abort(), 30_000);
 try {
   const stream = await client.messages.stream(
     roomId,
-    { type: "TEXT", text: "..." },
+    { text: "..." },
     { signal: controller.signal },
   );
   for await (const event of stream) {

@@ -68,6 +68,30 @@ describe("ZetaClient", () => {
     expect(makeClient().appVersion).toBe(DEFAULT_APP_VERSION);
   });
 
+  it("seeds the gender from the options and normalizes setGender", () => {
+    const client = new ZetaClient({
+      deviceId: "device-fake-0001",
+      fetch: mock.fetch,
+      language: "ENGLISH",
+      gender: " female ",
+    });
+    expect(client.gender).toBe("FEMALE");
+    expect(client.auth.getState().gender).toBe("FEMALE");
+
+    client.setGender("male");
+    expect(client.gender).toBe("MALE");
+    expect(client.auth.getState().gender).toBe("MALE");
+
+    client.setGender("");
+    expect(client.gender).toBe("");
+    expect(client.auth.getState().gender).toBe("");
+  });
+
+  it("defaults the gender to an empty string", () => {
+    expect(makeClient().gender).toBe("");
+    expect(makeClient().auth.getState().gender).toBe("");
+  });
+
   it("exposes parseCredentials statically", () => {
     expect(ZetaClient.parseCredentials("aaa.bbb.ccc")).toEqual({
       accessToken: "aaa.bbb.ccc",

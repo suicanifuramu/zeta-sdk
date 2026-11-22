@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ZetaError } from "../../src/core/errors.js";
 import { getNextCursor, RoomsResource } from "../../src/resources/rooms.js";
 import { makeAccessToken } from "../helpers/jwt.js";
 import { TEST_BASE_URL, createTestHttp } from "../helpers/client.js";
@@ -99,6 +100,18 @@ describe("RoomsResource", () => {
     expect(mock.calls[0]!.url).toBe(url("/v1/rooms/room-1"));
   });
 
+  it("encodes every dynamic path segment", async () => {
+    const { mock, rooms } = setup([{ body: "{}" }, { body: "{}" }]);
+
+    await rooms.get("room/1 a");
+    await rooms.getSelectedUserPersona("plot/1 a", "room/1 a");
+
+    expect(mock.calls[0]!.url).toBe(url("/v1/rooms/room%2F1%20a"));
+    expect(mock.calls[1]!.url).toBe(
+      url("/v1/plots/plot%2F1%20a/rooms/room%2F1%20a/user-personas/selected"),
+    );
+  });
+
   it("deletes a room", async () => {
     const { mock, rooms } = setup([{ body: JSON.stringify({ success: true }) }]);
 
@@ -154,7 +167,7 @@ describe("RoomsResource", () => {
     expect(mock.calls[0]!.method).toBe("POST");
     expect(mock.calls[0]!.url).toBe(url("/v1/rooms/room-1/intros"));
     expect(mock.calls[0]!.body).toBeNull();
-    expect(mock.calls[0]!.headers["Content-Type"]).toBeUndefined();
+    expect(mock.calls[0]!.headers["Content-Type"]).toBe("application/json");
   });
 
   it("gets both selected-persona wrappers from the same path", async () => {
@@ -231,6 +244,18 @@ describe("RoomsResource", () => {
 
     expect(result).toEqual({ roomId: "room-new", created: true, plot: null });
     expect(mock.json(2)).toEqual({ plotId: "plot-1" });
+  });
+
+  it("startNewChat throws when the created room has no id", async () => {
+    const { rooms } = setup([
+      { status: 500, body: "no plot" },
+      { body: "{}" },
+      { body: "{}" },
+    ]);
+
+    await expect(rooms.startNewChat("plot-1")).rejects.toBeInstanceOf(
+      ZetaError,
+    );
   });
 
   it("startNewChat skips the plot fetch when includePlot is false", async () => {

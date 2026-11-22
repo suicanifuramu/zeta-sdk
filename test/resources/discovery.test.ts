@@ -12,6 +12,12 @@ function setup(body: unknown) {
   return { mock, discovery: new DiscoveryResource(http) };
 }
 
+function setupWithGender(body: unknown, gender: string) {
+  const mock = createMockFetch([{ body: JSON.stringify(body) }]);
+  const { http } = createTestHttp({ mock, accessToken: TOKEN, gender });
+  return { mock, discovery: new DiscoveryResource(http) };
+}
+
 function expectGet(
   mock: ReturnType<typeof createMockFetch>,
   url: string,
@@ -85,6 +91,28 @@ describe("DiscoveryResource", () => {
     const { mock, discovery } = setup(ranking);
 
     await expect(discovery.getRanking()).resolves.toEqual(ranking);
+    expectGet(
+      mock,
+      "/v1/plots/ranking?limit=20&gender=MALE&type=BEST&filterType=GENRE&filterValues=all",
+    );
+  });
+
+  it("getRanking uses the stored gender before falling back to MALE", async () => {
+    const { mock, discovery } = setupWithGender({ rankings: [] }, "female");
+
+    await discovery.getRanking();
+
+    expectGet(
+      mock,
+      "/v1/plots/ranking?limit=20&gender=FEMALE&type=BEST&filterType=GENRE&filterValues=all",
+    );
+  });
+
+  it("getRanking prefers an explicit gender over the stored one", async () => {
+    const { mock, discovery } = setupWithGender({ rankings: [] }, "FEMALE");
+
+    await discovery.getRanking({ gender: "MALE" });
+
     expectGet(
       mock,
       "/v1/plots/ranking?limit=20&gender=MALE&type=BEST&filterType=GENRE&filterValues=all",

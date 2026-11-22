@@ -4,9 +4,9 @@ import type { PlotChatProfile } from "./profiles.js";
 export interface Plot {
   id: string;
   name: string;
-  imageUrl?: string;
+  imageUrl?: string | null;
   coverImageUrl?: string;
-  shortDescription?: string;
+  shortDescription?: string | null;
   interactionCount?: number;
   hashtags?: string[];
   rank?: number;
@@ -23,8 +23,8 @@ export interface Plot {
 export interface Character {
   id: string;
   name: string;
-  imageUrl?: string;
-  description?: string;
+  imageUrl?: string | null;
+  description?: string | null;
 }
 
 export interface CharacterImageResponse {
@@ -43,8 +43,8 @@ export interface CharacterDetail {
 
 /** Plot as returned by `GET /v1/plots/{plotId}`. */
 export interface PlotDetailResponse extends Plot {
-  longDescription?: string;
-  initialRoomImageUrl?: string;
+  longDescription?: string | null;
+  initialRoomImageUrl?: string | null;
   creator?: {
     id: string;
     nickname: string;
@@ -54,14 +54,14 @@ export interface PlotDetailResponse extends Plot {
   isAboutPublic?: boolean;
   about?: {
     contents: Array<{
-      content?: string;
-      text?: string;
+      content?: string | null;
+      text?: string | null;
     }>;
     characters: Array<{
-      characterId: string;
-      description: string;
+      characterId?: string | null;
+      description?: string | null;
     }>;
-  };
+  } | null;
   chatProfiles?: PlotChatProfile[];
 }
 

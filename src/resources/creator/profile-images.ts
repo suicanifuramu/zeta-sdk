@@ -1,4 +1,5 @@
 import { ZetaError } from "../../core/errors.js";
+import { path } from "../../core/path.js";
 import { sleep } from "../../core/sleep.js";
 import type {
   ProfileImageHistoryResponse,
@@ -84,7 +85,7 @@ export class CreatorProfileImagesResource extends Resource {
   ): Promise<string[]> {
     const data = await this.http.request<ProfileImageJobIds>(
       "POST",
-      `/v1/plots/${encodeURIComponent(plotId)}/profile-image/job/register`,
+      path`/v1/plots/${plotId}/profile-image/job/register`,
       {
         body: {
           prompt: body.prompt,
@@ -112,7 +113,7 @@ export class CreatorProfileImagesResource extends Resource {
   ): Promise<ProfileImageJobStatus> {
     return this.http.request<ProfileImageJobStatus>(
       "GET",
-      `/v1/plots/profile-image/job/${encodeURIComponent(jobId)}`,
+      path`/v1/plots/profile-image/job/${jobId}`,
       { signal: options.signal },
     );
   }
@@ -131,7 +132,7 @@ export class CreatorProfileImagesResource extends Resource {
   ): Promise<ProfileImageHistoryResponse> {
     return this.http.request<ProfileImageHistoryResponse>(
       "GET",
-      `/v1/plots/${encodeURIComponent(plotId)}/profile-image/history`,
+      path`/v1/plots/${plotId}/profile-image/history`,
       {
         query: { limit: params.limit ?? 10, cursor: params.cursor || undefined },
         signal: options.signal,
@@ -173,13 +174,18 @@ export class CreatorProfileImagesResource extends Resource {
   ): Promise<ProfileImageResult> {
     return this.http.request<ProfileImageResult>(
       "GET",
-      `/v1/plots/profile-image/${encodeURIComponent(resultId)}`,
+      path`/v1/plots/profile-image/${resultId}`,
       { signal: options.signal },
     );
   }
 
   /**
    * Polls a job until it completes and returns the generated result.
+   *
+   * Matches the reference `pollJob` (api-spec §9.10): an initial 1000 ms delay,
+   * then up to 120 checks with a 5000 ms sleep after each one (including the
+   * last). A failing poll GET is wrapped in a {@link ZetaError} with the
+   * underlying error as `cause`; the reference marks the job failed and returns.
    *
    * High-level flow: `GET /v1/plots/profile-image/job/{jobId}` +
    * `GET /v1/plots/profile-image/{resultId}` (api-spec §9.10).
@@ -206,7 +212,13 @@ export class CreatorProfileImagesResource extends Resource {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       throwIfAborted(signal);
-      const status = await this.getJob(jobId, { signal });
+      let status: ProfileImageJobStatus;
+      try {
+        status = await this.getJob(jobId, { signal });
+      } catch (cause) {
+        throwIfAborted(signal);
+        throw new ZetaError("生成ジョブの状態を取得できませんでした", { cause });
+      }
       throwIfAborted(signal);
 
       if (status.userStatus && status.userStatus !== "NORMAL") {
@@ -226,7 +238,7 @@ export class CreatorProfileImagesResource extends Resource {
         throw new ZetaError("生成に失敗しました");
       }
 
-      if (attempt < maxAttempts - 1) await delay(intervalMs);
+      await delay(intervalMs);
     }
 
     throw new ZetaError(

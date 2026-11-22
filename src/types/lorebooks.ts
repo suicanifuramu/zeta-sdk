@@ -12,5 +12,5 @@ export interface LorebookListItem {
 
 export interface LorebookListResponse {
   lorebooks: LorebookListItem[];
-  nextCursor: string | null;
+  nextCursor?: string | null;
 }

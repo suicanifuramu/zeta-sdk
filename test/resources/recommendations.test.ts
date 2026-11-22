@@ -47,7 +47,7 @@ describe("RecommendationsResource", () => {
       url("/v1/rooms/room-1/recommended-messages/multiple"),
     );
     expect(mock.calls[0]!.body).toBeNull();
-    expect(mock.calls[0]!.headers["Content-Type"]).toBeUndefined();
+    expect(mock.calls[0]!.headers["Content-Type"]).toBe("application/json");
   });
 
   it("gets the recommendation quota", async () => {

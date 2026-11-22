@@ -21,8 +21,9 @@ export interface PlotRankingOptions {
   /** Genre filter values, comma separated. Defaults to `"all"`. */
   filterValues?: string;
   /**
-   * Defaults to `"MALE"`. The reference reads a stored gender and falls back to
-   * `MALE`; the SDK has no gender state, so `MALE` is the default here too.
+   * Falls back to the gender stored on the client (`account.getMe()` /
+   * `zeta.setGender()`), then to `"MALE"`, like `getGender() || "MALE"` in the
+   * reference.
    */
   gender?: string;
 }

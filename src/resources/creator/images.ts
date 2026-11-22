@@ -1,5 +1,6 @@
 import { toFormData } from "../../core/multipart.js";
 import type { FileInput, PreparedImage } from "../../core/multipart.js";
+import { path } from "../../core/path.js";
 import type { CropCoordinates } from "../../types/creator.js";
 import type { GalleryImage, ImageSetResult } from "../../types/images.js";
 import type {
@@ -52,7 +53,7 @@ export class CreatorImagesResource extends Resource {
     const form = toFormData({ imageUrls: imageUrl });
     const data = await this.http.multipart<ImageSetResults>(
       "POST",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images`,
       form,
       { signal: options.signal },
     );
@@ -81,7 +82,7 @@ export class CreatorImagesResource extends Resource {
     });
     const data = await this.http.multipart<ImageSetResults>(
       "POST",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images`,
       form,
       { signal: options.signal },
     );
@@ -111,7 +112,7 @@ export class CreatorImagesResource extends Resource {
     });
     const data = await this.http.multipart<ImageUrlResponse>(
       "PUT",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images`,
       form,
       { signal: options.signal },
     );
@@ -133,7 +134,7 @@ export class CreatorImagesResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "DELETE",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images`,
       { body: { sequence }, signal: options.signal },
     );
   }
@@ -154,7 +155,7 @@ export class CreatorImagesResource extends Resource {
   ): Promise<string> {
     const data = await this.http.request<ImageUrlResponse>(
       "POST",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images/crop`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images/crop`,
       { body: { imageUrl, cropCoordinates }, signal: options.signal },
     );
     return data.imageUrl;
@@ -174,7 +175,7 @@ export class CreatorImagesResource extends Resource {
   ): Promise<GalleryImage[]> {
     const data = await this.http.request<GalleryWire>(
       "GET",
-      `/v2/plots/${encodeURIComponent(plotId)}/characters/${encodeURIComponent(characterId)}/images/creator`,
+      path`/v2/plots/${plotId}/characters/${characterId}/images/creator`,
       { signal: options.signal },
     );
     return galleryFrom(data);
@@ -195,7 +196,7 @@ export class CreatorImagesResource extends Resource {
     const form = toFormData({ imageUrls: imageUrl });
     const data = await this.http.multipart<ImageSetResults>(
       "POST",
-      `/v2/plots/${encodeURIComponent(plotId)}/images`,
+      path`/v2/plots/${plotId}/images`,
       form,
       { signal: options.signal },
     );
@@ -223,7 +224,7 @@ export class CreatorImagesResource extends Resource {
     });
     const data = await this.http.multipart<ImageSetResults>(
       "POST",
-      `/v2/plots/${encodeURIComponent(plotId)}/images`,
+      path`/v2/plots/${plotId}/images`,
       form,
       { signal: options.signal },
     );
@@ -244,7 +245,7 @@ export class CreatorImagesResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "DELETE",
-      `/v2/plots/${encodeURIComponent(plotId)}/images`,
+      path`/v2/plots/${plotId}/images`,
       { body: { sequence }, signal: options.signal },
     );
   }
@@ -262,7 +263,7 @@ export class CreatorImagesResource extends Resource {
   ): Promise<GalleryImage[]> {
     const data = await this.http.request<GalleryWire>(
       "GET",
-      `/v2/plots/${encodeURIComponent(plotId)}/images/creator`,
+      path`/v2/plots/${plotId}/images/creator`,
       { signal: options.signal },
     );
     return galleryFrom(data);
@@ -287,7 +288,7 @@ export class CreatorImagesResource extends Resource {
     });
     const data = await this.http.multipart<ImageUrlResponse>(
       "PUT",
-      `/v2/plots/${encodeURIComponent(plotId)}/chat-profiles/${encodeURIComponent(chatProfileId)}/images`,
+      path`/v2/plots/${plotId}/chat-profiles/${chatProfileId}/images`,
       form,
       { signal: options.signal },
     );
@@ -316,7 +317,7 @@ export class CreatorImagesResource extends Resource {
     });
     const data = await this.http.multipart<ImageUrlResponse>(
       "PUT",
-      `/v2/plots/${encodeURIComponent(plotId)}/chat-profiles/${encodeURIComponent(chatProfileId)}/images`,
+      path`/v2/plots/${plotId}/chat-profiles/${chatProfileId}/images`,
       form,
       { signal: options.signal },
     );

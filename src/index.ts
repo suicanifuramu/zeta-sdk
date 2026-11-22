@@ -13,8 +13,22 @@ export type {
   ZetaStreamErrorInit,
 } from "./core/errors.js";
 
-export { buildCommonHeaders, detectLanguage, languageFromLocale } from "./core/headers.js";
-export type { HeaderContext, ZetaLanguage } from "./core/headers.js";
+export {
+  buildCommonHeaders,
+  detectLanguage,
+  generateSampleRand,
+  generateSpanId,
+  generateTraceId,
+  getSentryTraceHeaders,
+  languageFromLocale,
+  startSentryTransaction,
+} from "./core/headers.js";
+export type {
+  HeaderContext,
+  SentryContext,
+  SentryTraceOptions,
+  ZetaLanguage,
+} from "./core/headers.js";
 
 export { HttpClient } from "./core/http.js";
 export type {
@@ -46,6 +60,9 @@ export type {
 } from "./core/sse.js";
 
 export { sleep } from "./core/sleep.js";
+
+export { createClientState, normalizeGender } from "./core/state.js";
+export type { ClientState } from "./core/state.js";
 
 export { MemoryTokenStore } from "./core/storage.js";
 export type { MemoryTokenStoreOptions, TokenStore } from "./core/storage.js";

@@ -2,25 +2,25 @@ export interface TextIntroMessage {
   type?: "text";
   senderId: string | null;
   content: string;
-  position?: string;
+  position?: string | null;
 }
 
 export interface ImageIntroMessage {
   type: "image";
   id: string;
   url: string;
-  caption?: string;
+  caption?: string | null;
   aspectRatio?: number;
-  fileName?: string;
+  fileName?: string | null;
 }
 
 export interface InfoBoxIntroMessage {
   type: "infoBox";
   infoBox?: {
-    scenes?: Array<{ type?: string; value?: string }>;
+    scenes?: Array<{ type?: string | null; value?: string | null }>;
     characters?: Array<{
-      characterId?: string;
-      items?: Array<{ type?: string; value?: string }>;
+      characterId?: string | null;
+      items?: Array<{ type?: string | null; value?: string | null }>;
     }>;
   };
 }

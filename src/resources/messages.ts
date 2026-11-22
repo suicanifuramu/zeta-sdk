@@ -1,3 +1,4 @@
+import { path } from "../core/path.js";
 import { ZetaStream } from "../core/sse.js";
 import type {
   ApiMessagesResponse,
@@ -47,7 +48,7 @@ export class MessagesResource extends Resource {
       : undefined;
     return this.http.request<ApiMessagesResponse>(
       "GET",
-      `/v1/rooms/${roomId}/messages`,
+      path`/v1/rooms/${roomId}/messages`,
       {
         query: { limit: options.limit ?? 30, cursor },
         signal: options.signal,
@@ -56,7 +57,7 @@ export class MessagesResource extends Resource {
   }
 
   /**
-   * Opens the send-message stream (`{ type: "TEXT", text }`).
+   * Opens the send-message stream (always `{ type: "TEXT", text }`).
    *
    * `POST /v1/rooms/{roomId}/messages/stream`
    *
@@ -68,8 +69,8 @@ export class MessagesResource extends Resource {
     options: ChatStreamRequestOptions = {},
   ): Promise<ZetaStream<ChatStreamEvent>> {
     const response = await this.http.stream(
-      `/v1/rooms/${roomId}/messages/stream`,
-      { type: body.type ?? "TEXT", text: body.text },
+      path`/v1/rooms/${roomId}/messages/stream`,
+      { type: "TEXT", text: body.text },
       { signal: options.signal },
     );
     return new ZetaStream<ChatStreamEvent>(response, {
@@ -91,7 +92,7 @@ export class MessagesResource extends Resource {
     options: ChatStreamRequestOptions = {},
   ): Promise<ZetaStream<ChatStreamEvent>> {
     const response = await this.http.stream(
-      `/v1/rooms/${roomId}/messages/${messageId}/candidates/stream`,
+      path`/v1/rooms/${roomId}/messages/${messageId}/candidates/stream`,
       undefined,
       { signal: options.signal },
     );
@@ -211,7 +212,7 @@ export class MessagesResource extends Resource {
   ): Promise<CandidatesResponse> {
     return this.http.request<CandidatesResponse>(
       "GET",
-      `/v1/rooms/${roomId}/messages/${messageId}/candidates`,
+      path`/v1/rooms/${roomId}/messages/${messageId}/candidates`,
       {
         query: { limit: options.limit ?? 100 },
         signal: options.signal,
@@ -234,7 +235,7 @@ export class MessagesResource extends Resource {
   ): Promise<SelectCandidateResponse> {
     return this.http.request<SelectCandidateResponse>(
       "PUT",
-      `/v1/rooms/${roomId}/messages/${messageId}`,
+      path`/v1/rooms/${roomId}/messages/${messageId}`,
       {
         body: { type: "CANDIDATE", candidateId },
         signal: options.signal,
@@ -259,7 +260,7 @@ export class MessagesResource extends Resource {
     const requestId = options.requestId ?? globalThis.crypto.randomUUID();
     return this.http.request<EditMessageResponse>(
       "PUT",
-      `/v1/rooms/${roomId}/messages/${messageId}/candidates/${candidateId}`,
+      path`/v1/rooms/${roomId}/messages/${messageId}/candidates/${candidateId}`,
       {
         body: { requestId, text },
         signal: options.signal,
@@ -282,7 +283,7 @@ export class MessagesResource extends Resource {
   ): Promise<DeleteMessagesResponse> {
     return this.http.request<DeleteMessagesResponse>(
       "DELETE",
-      `/v1/rooms/${roomId}/room-messages`,
+      path`/v1/rooms/${roomId}/room-messages`,
       {
         body: { messagePointer: { messageId, roomId } },
         signal: options.signal,

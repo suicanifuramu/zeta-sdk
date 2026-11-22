@@ -98,7 +98,7 @@ describe("QuizResource", () => {
     expect(mock.calls[0]!.method).toBe("POST");
     expect(mock.calls[0]!.url).toBe(url("/v1/daily-quizzes/7/claim-reward"));
     expect(mock.calls[0]!.body).toBeNull();
-    expect(mock.calls[0]!.headers["Content-Type"]).toBeUndefined();
+    expect(mock.calls[0]!.headers["Content-Type"]).toBe("application/json");
   });
 
   it("autoParticipate joins the best plot, re-fetches and claims", async () => {

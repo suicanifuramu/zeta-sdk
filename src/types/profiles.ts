@@ -3,9 +3,9 @@ import type { CropCoordinates } from "./creator.js";
 export interface UserChatProfile {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   isDefault?: boolean;
-  profileImageUrl?: string;
+  profileImageUrl?: string | null;
   selected?: boolean;
 }
 
@@ -13,9 +13,9 @@ export interface PlotChatProfile {
   id: string;
   plotId: string;
   name: string;
-  imageUrl?: string;
-  summary?: string;
-  description?: string;
+  imageUrl?: string | null;
+  summary?: string | null;
+  description?: string | null;
   isUsingDefaultName?: boolean;
 }
 
@@ -30,18 +30,18 @@ export interface MyPlotChatProfileResponse {
   id: string;
   userId: string;
   roomId: string;
-  plotChatProfileId?: string;
+  plotChatProfileId?: string | null;
   name: string;
-  imageUrl?: string;
-  summary?: string;
-  description?: string;
+  imageUrl?: string | null;
+  summary?: string | null;
+  description?: string | null;
   selected?: boolean;
 }
 
 export interface SelectedUserPersonaResponse {
   name: string;
-  profileImageUrl?: string;
-  description?: string;
+  profileImageUrl?: string | null;
+  description?: string | null;
 }
 
 export interface SelectedPersonaResponse {
@@ -100,9 +100,10 @@ export interface SelectUserChatProfileTarget {
 export interface UploadProfileImageOptions extends ProfileRequestOptions {
   /**
    * `JSON.stringify({ minX, minY, maxX, maxY })` in source pixels. Strings are
-   * forwarded verbatim, objects are serialized.
+   * forwarded verbatim, objects are serialized; `undefined` / `null` / `""`
+   * omit the multipart field entirely (reference `if (cropCoordinates)`).
    */
-  cropCoordinates?: string | CropCoordinates;
+  cropCoordinates?: string | CropCoordinates | null;
 }
 
 /** Body of `POST /v1/rooms/{roomId}/user-plot-chat-profiles/selected`. */

@@ -5,6 +5,8 @@ import {
 import type { HeaderContext } from "./headers.js";
 import { buildCommonHeaders } from "./headers.js";
 import type { Logger } from "./logger.js";
+import { createClientState } from "./state.js";
+import type { ClientState } from "./state.js";
 import type { TokenManager } from "./tokens.js";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -40,6 +42,8 @@ export interface HttpClientOptions {
   fetch: typeof fetch;
   tokens: TokenManager;
   headers: HeaderContext;
+  /** Shared per-client state (gender, ...). A fresh one is created when omitted. */
+  state?: ClientState;
   extraHeaders?: Record<string, string>;
   logger?: Logger;
   onAppVersionChange?: (version: string) => void;
@@ -136,6 +140,8 @@ function truncate(text: string): string {
  */
 export class HttpClient {
   readonly tokens: TokenManager;
+  /** Mutable per-client state shared with the resources (gender, ...). */
+  readonly state: ClientState;
   /** Logger supplied to the client; resources pass it to `ZetaStream` for SSE warnings. */
   readonly logger?: Logger;
   private readonly baseUrl: string;
@@ -149,6 +155,7 @@ export class HttpClient {
     this.fetchImpl = options.fetch;
     this.tokens = options.tokens;
     this.headerContext = options.headers;
+    this.state = options.state ?? createClientState();
     this.extraHeaders = options.extraHeaders ?? {};
     this.logger = options.logger;
     this.onAppVersionChange = options.onAppVersionChange;
@@ -176,7 +183,9 @@ export class HttpClient {
         signal: options.signal,
         auth: options.auth !== false,
       },
-      hasBody ? "application/json" : null,
+      // The reference post/put/patch/del helpers always set this header, even
+      // without a body; GET never does.
+      method === "GET" ? null : "application/json",
     );
   }
 

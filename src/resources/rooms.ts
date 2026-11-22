@@ -1,4 +1,5 @@
 import { ZetaError } from "../core/errors.js";
+import { path } from "../core/path.js";
 import type {
   ActiveRoomIdResponse,
   ApiRoomsResponse,
@@ -102,7 +103,7 @@ export class RoomsResource extends Resource {
   ): Promise<RoomDetailResponse> {
     return this.http.request<RoomDetailResponse>(
       "GET",
-      `/v1/rooms/${roomId}`,
+      path`/v1/rooms/${roomId}`,
       { signal: options.signal },
     );
   }
@@ -120,7 +121,7 @@ export class RoomsResource extends Resource {
   ): Promise<DeleteRoomResponse> {
     return this.http.request<DeleteRoomResponse>(
       "DELETE",
-      `/v1/rooms/${roomId}`,
+      path`/v1/rooms/${roomId}`,
       { signal: options.signal },
     );
   }
@@ -138,7 +139,7 @@ export class RoomsResource extends Resource {
   ): Promise<ModelSettingResponse> {
     return this.http.request<ModelSettingResponse>(
       "GET",
-      `/v1/rooms/${roomId}/model-setting`,
+      path`/v1/rooms/${roomId}/model-setting`,
       { signal: options.signal },
     );
   }
@@ -156,7 +157,7 @@ export class RoomsResource extends Resource {
   ): Promise<CyoaSettingResponse> {
     return this.http.request<CyoaSettingResponse>(
       "GET",
-      `/v1/rooms/${roomId}/settings/cyoa`,
+      path`/v1/rooms/${roomId}/settings/cyoa`,
       { signal: options.signal },
     );
   }
@@ -174,7 +175,7 @@ export class RoomsResource extends Resource {
   ): Promise<IntroBeforeSelectionResponse> {
     return this.http.request<IntroBeforeSelectionResponse>(
       "GET",
-      `/v1/rooms/${roomId}/intros/before-selection`,
+      path`/v1/rooms/${roomId}/intros/before-selection`,
       { signal: options.signal },
     );
   }
@@ -192,7 +193,7 @@ export class RoomsResource extends Resource {
   ): Promise<CreateIntroResponse> {
     return this.http.request<CreateIntroResponse>(
       "POST",
-      `/v1/rooms/${roomId}/intros`,
+      path`/v1/rooms/${roomId}/intros`,
       { signal: options.signal },
     );
   }
@@ -212,7 +213,7 @@ export class RoomsResource extends Resource {
   ): Promise<SelectedPersonaResponse> {
     return this.http.request<SelectedPersonaResponse>(
       "GET",
-      `/v1/plots/${plotId}/rooms/${roomId}/user-personas/selected`,
+      path`/v1/plots/${plotId}/rooms/${roomId}/user-personas/selected`,
       { signal: options.signal },
     );
   }
@@ -231,7 +232,7 @@ export class RoomsResource extends Resource {
   ): Promise<SelectedUserPersonaResponse> {
     return this.http.request<SelectedUserPersonaResponse>(
       "GET",
-      `/v1/plots/${plotId}/rooms/${roomId}/user-personas/selected`,
+      path`/v1/plots/${plotId}/rooms/${roomId}/user-personas/selected`,
       { signal: options.signal },
     );
   }
@@ -240,6 +241,10 @@ export class RoomsResource extends Resource {
    * High-level new-chat flow: fetches the plot in parallel, reuses the active
    * room when the server reports one, otherwise creates a room. Errors from the
    * active-room lookup are treated as "no active room", like the reference.
+   *
+   * Unlike the reference (which returns silently / shows a toast), a missing
+   * room id after creation throws a {@link ZetaError}. The plot fetch is awaited,
+   * so a failing plot request delays the result (it resolves to `null`).
    *
    * The reference stores the plot name/image in `sessionStorage` and preloads
    * images; the SDK has no such globals, so the fetched plot is returned instead.
@@ -290,7 +295,7 @@ export class RoomsResource extends Resource {
     try {
       return await this.http.request<PlotDetailResponse>(
         "GET",
-        `/v1/plots/${plotId}`,
+        path`/v1/plots/${plotId}`,
         { signal },
       );
     } catch {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ZetaClient } from "../../src/client.js";
 import {
   buildCommonHeaders,
   CLIENT_TYPE,
@@ -7,6 +8,7 @@ import {
   languageFromLocale,
   SENTRY_PUBLIC_KEY,
 } from "../../src/core/headers.js";
+import type { HeaderContext } from "../../src/core/headers.js";
 import { createMockFetch } from "../helpers/mock-fetch.js";
 import { createTestHttp, TEST_DEVICE_ID } from "../helpers/client.js";
 import { makeAccessToken } from "../helpers/jwt.js";
@@ -106,8 +108,13 @@ describe("common headers", () => {
     expect(headers.accept).toBe("application/custom");
   });
 
-  it("sets Content-Type only when there is a JSON body, and Authorization when auth is on", async () => {
-    const mock = createMockFetch([{ body: "{}" }, { body: "{}" }]);
+  it("sets Content-Type only for non-GET methods, and Authorization when auth is on", async () => {
+    const mock = createMockFetch([
+      { body: "{}" },
+      { body: "{}" },
+      { body: "{}" },
+      { body: "{}" },
+    ]);
     const accessToken = makeAccessToken(60 * 60 * 1000);
     const { http } = createTestHttp({
       mock,
@@ -116,12 +123,78 @@ describe("common headers", () => {
 
     await http.request("POST", "/v1/create", { body: { name: "x" } });
     await http.request("POST", "/v1/empty");
+    await http.request("DELETE", "/v1/gone");
+    await http.request("GET", "/v1/read");
 
-    const first = mock.calls[0]!.headers;
-    const second = mock.calls[1]!.headers;
-    expect(first["Content-Type"]).toBe("application/json");
-    expect(first.Authorization).toBe(`Bearer ${accessToken}`);
-    expect(second["Content-Type"]).toBeUndefined();
-    expect(second.Authorization).toBe(`Bearer ${accessToken}`);
+    const [first, second, third, fourth] = mock.calls.map(
+      (call) => call.headers,
+    );
+    expect(first!["Content-Type"]).toBe("application/json");
+    expect(first!.Authorization).toBe(`Bearer ${accessToken}`);
+    expect(second!["Content-Type"]).toBe("application/json");
+    expect(second!.Authorization).toBe(`Bearer ${accessToken}`);
+    expect(third!["Content-Type"]).toBe("application/json");
+    expect(mock.calls[2]!.body).toBeNull();
+    expect(fourth!["Content-Type"]).toBeUndefined();
+  });
+
+  it("reuses one Sentry trace id per context and a fresh span id per call", () => {
+    const context: HeaderContext = {
+      deviceId: "d",
+      appVersion: "1.2.3",
+      language: "ENGLISH",
+    };
+
+    const first = buildCommonHeaders(context);
+    const second = buildCommonHeaders(context);
+    const firstTrace = first["sentry-trace"]!;
+    const secondTrace = second["sentry-trace"]!;
+    const firstId = firstTrace.slice(0, 32);
+    const secondId = secondTrace.slice(0, 32);
+
+    expect(firstId).toBe(secondId);
+    expect(firstTrace.slice(33, 49)).not.toBe(secondTrace.slice(33, 49));
+    expect(first.baggage).toContain(`sentry-trace_id=${firstId}`);
+    expect(second.baggage).toContain(`sentry-trace_id=${firstId}`);
+    expect(second.baggage).toContain("sentry-transaction=Splash");
+  });
+
+  it("keeps one trace for a ZetaClient and restarts it on startSentryTransaction", async () => {
+    const accessToken = makeAccessToken(60 * 60 * 1000);
+    const mock = createMockFetch([{ body: "{}" }, { body: "{}" }, { body: "{}" }]);
+    const client = new ZetaClient({
+      deviceId: "device-fake-0001",
+      accessToken,
+      fetch: mock.fetch,
+      language: "ENGLISH",
+    });
+
+    await client.discovery.getSpecialCuration();
+    await client.discovery.getSpecialCuration();
+    client.startSentryTransaction("Chat");
+    await client.discovery.getSpecialCuration();
+
+    const [first, second, third] = mock.calls.map(
+      (call) => call.headers["sentry-trace"]!,
+    );
+    const traceOf = (header: string) => header.slice(0, 32);
+    const spanOf = (header: string) => header.slice(33, 49);
+
+    expect(traceOf(first)).toBe(traceOf(second));
+    expect(spanOf(first)).not.toBe(spanOf(second));
+    expect(mock.calls[1]!.headers.baggage).toContain(
+      `sentry-trace_id=${traceOf(first)}`,
+    );
+    expect(mock.calls[1]!.headers.baggage).toContain(
+      "sentry-transaction=Splash",
+    );
+
+    expect(traceOf(third)).not.toBe(traceOf(first));
+    expect(mock.calls[2]!.headers.baggage).toContain(
+      `sentry-trace_id=${traceOf(third)}`,
+    );
+    expect(mock.calls[2]!.headers.baggage).toContain(
+      "sentry-transaction=Chat",
+    );
   });
 });

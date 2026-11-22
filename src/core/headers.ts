@@ -61,6 +61,27 @@ export interface SentryTraceOptions {
   sampleRand?: number;
 }
 
+/**
+ * Per-client Sentry transaction state (the reference keeps this in module
+ * globals). `traceId` is reused across requests until the next
+ * {@link startSentryTransaction}; a fresh span id is generated per request.
+ */
+export interface SentryContext {
+  traceId?: string;
+  transaction?: string;
+  sampleRand?: number;
+}
+
+/** Mirrors the reference `startSentryTransaction`: new trace id and sample rand. */
+export function startSentryTransaction(
+  context: SentryContext,
+  name: string,
+): void {
+  context.traceId = generateTraceId();
+  context.transaction = name;
+  context.sampleRand = generateSampleRand();
+}
+
 /** `sentry-trace` + `baggage`, matching the reference client's format. */
 export function getSentryTraceHeaders(
   appVersion: string,
@@ -95,6 +116,11 @@ export interface HeaderContext {
   language: ZetaLanguage;
   /** Set to false to omit `sentry-trace` and `baggage`. Defaults to true. */
   sentry?: boolean;
+  /**
+   * Mutable Sentry trace state. When omitted, {@link buildCommonHeaders}
+   * initializes it once on the context, so subsequent calls reuse the trace id.
+   */
+  sentryContext?: SentryContext;
 }
 
 /** The common header set from api-spec §2, with the reference's casing. */
@@ -112,7 +138,17 @@ export function buildCommonHeaders(
   };
 
   if (context.sentry !== false) {
-    Object.assign(headers, getSentryTraceHeaders(context.appVersion));
+    const sentry = context.sentryContext ?? (context.sentryContext = {});
+    if (!sentry.traceId) sentry.traceId = generateTraceId();
+    if (sentry.sampleRand === undefined) sentry.sampleRand = generateSampleRand();
+    Object.assign(
+      headers,
+      getSentryTraceHeaders(context.appVersion, {
+        traceId: sentry.traceId,
+        transaction: sentry.transaction,
+        sampleRand: sentry.sampleRand,
+      }),
+    );
   }
 
   return headers;

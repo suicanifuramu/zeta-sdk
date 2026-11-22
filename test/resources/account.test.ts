@@ -9,7 +9,7 @@ const TOKEN = makeAccessToken(60 * 60 * 1000);
 function setup(body: unknown) {
   const mock = createMockFetch([{ body: JSON.stringify(body) }]);
   const { http } = createTestHttp({ mock, accessToken: TOKEN });
-  return { mock, account: new AccountResource(http) };
+  return { mock, account: new AccountResource(http), http };
 }
 
 function expectRequest(
@@ -31,6 +31,16 @@ describe("AccountResource", () => {
 
     await expect(account.getMe()).resolves.toEqual(profile);
     expectRequest(mock, 0, "/v1/users/me");
+  });
+
+  it("getMe stores the uppercased gender on the client", async () => {
+    const profile = { id: "user-1", name: "Tester", gender: " female " };
+    const { account, http } = setup(profile);
+
+    await account.getMe();
+
+    expect(http.state.gender).toBe("FEMALE");
+    expect(http.tokens.getState().gender).toBe("FEMALE");
   });
 
   it("getCoinBalance returns the balance", async () => {

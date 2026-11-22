@@ -1,7 +1,19 @@
-import { buildCommonHeaders, detectLanguage } from "./core/headers.js";
-import type { HeaderContext, ZetaLanguage } from "./core/headers.js";
+import {
+  buildCommonHeaders,
+  detectLanguage,
+  generateSampleRand,
+  generateTraceId,
+  startSentryTransaction as resetSentryTransaction,
+} from "./core/headers.js";
+import type {
+  HeaderContext,
+  SentryContext,
+  ZetaLanguage,
+} from "./core/headers.js";
 import { HttpClient } from "./core/http.js";
 import type { Logger } from "./core/logger.js";
+import { createClientState, normalizeGender } from "./core/state.js";
+import type { ClientState } from "./core/state.js";
 import { MemoryTokenStore } from "./core/storage.js";
 import type { TokenStore } from "./core/storage.js";
 import { parseCredentials, TokenManager } from "./core/tokens.js";
@@ -36,6 +48,12 @@ export interface ZetaClientOptions {
   onTokens?: TokensHandler;
   /** Header language. Defaults to the runtime locale (api-spec §2 mapping). */
   language?: ZetaLanguage;
+  /**
+   * Initial account gender, uppercased (`"MALE"` / `"FEMALE"`). Updated from
+   * `account.getMe()`; used as the `discovery.getRanking` default before falling
+   * back to `"MALE"`.
+   */
+  gender?: string;
   /** Starting app version. Defaults to `DEFAULT_APP_VERSION`; bumped on APP_UPDATE_REQUIRED. */
   appVersion?: string;
   onAppVersionChange?: (version: string) => void;
@@ -72,6 +90,8 @@ export class ZetaClient {
   readonly creator: CreatorResource;
 
   private readonly http: HttpClient;
+  private readonly state: ClientState;
+  private readonly sentryContext: SentryContext;
 
   constructor(options: ZetaClientOptions) {
     const deviceId = String(options.deviceId ?? "").trim();
@@ -84,11 +104,20 @@ export class ZetaClient {
       ((input, init) => globalThis.fetch(input, init));
     const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
 
+    this.sentryContext = {
+      traceId: generateTraceId(),
+      transaction: "Splash",
+      sampleRand: generateSampleRand(),
+    };
+    this.state = createClientState();
+    this.state.gender = normalizeGender(options.gender);
+
     const headerContext: HeaderContext = {
       deviceId,
       appVersion: options.appVersion ?? DEFAULT_APP_VERSION,
       language: options.language ?? detectLanguage(),
       sentry: options.sentryHeaders !== false,
+      sentryContext: this.sentryContext,
     };
 
     const store =
@@ -104,6 +133,7 @@ export class ZetaClient {
       fetch: fetchImpl,
       baseUrl,
       commonHeaders: () => buildCommonHeaders(headerContext),
+      getGender: () => this.state.gender,
       onTokens: options.onTokens,
       logger: options.logger,
     });
@@ -113,6 +143,7 @@ export class ZetaClient {
       fetch: fetchImpl,
       tokens: this.auth,
       headers: headerContext,
+      state: this.state,
       extraHeaders: options.headers,
       logger: options.logger,
       onAppVersionChange: options.onAppVersionChange,
@@ -133,6 +164,28 @@ export class ZetaClient {
   /** App version currently used for requests. */
   get appVersion(): string {
     return this.http.appVersion;
+  }
+
+  /** Stored account gender (`"MALE"` / `"FEMALE"`), or `""` when unknown. */
+  get gender(): string {
+    return this.state.gender;
+  }
+
+  /**
+   * Sets the stored gender (trimmed + uppercased; `""` clears it). Mirrors the
+   * reference `setGender`. `account.getMe()` also updates it.
+   */
+  setGender(gender: string): void {
+    this.state.gender = normalizeGender(gender);
+  }
+
+  /**
+   * Starts a new Sentry transaction: regenerates the trace id shared by later
+   * requests and sets the `sentry-transaction` baggage value (default `"Splash"`).
+   * Mirrors the reference `startSentryTransaction`.
+   */
+  startSentryTransaction(name: string): void {
+    resetSentryTransaction(this.sentryContext, name);
   }
 
   /** Parse a cookie string, JSON blob or bare token (api-spec §3.1). */

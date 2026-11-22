@@ -1,8 +1,8 @@
 export interface QuizPlot {
   id: string;
   name: string;
-  description?: string;
-  imageUrl?: string;
+  description?: string | null;
+  imageUrl?: string | null;
   interactionCount?: number;
 }
 
@@ -52,8 +52,6 @@ export interface QuizRequestOptions {
 /** Selection sent to `POST /v1/daily-quizzes/{quizId}/selection`. */
 export interface QuizJoinSelection {
   plotId: string;
-  /** Defaults to `"SinglePlotSelection"`. */
-  type?: string;
 }
 
 export type QuizAutoParticipateOutcome =

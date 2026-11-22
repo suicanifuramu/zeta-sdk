@@ -173,19 +173,19 @@ export interface PlotDraft {
 export interface CreatorPlot {
   id: string;
   status: CreatorPlotStatus;
-  isPrivate: boolean;
-  name: string | null;
-  imageUrl: string | null;
-  updatedAt: string | null;
-  releasedAt: string | null;
+  isPrivate?: boolean | null;
+  name?: string | null;
+  imageUrl?: string | null;
+  updatedAt?: string | null;
+  releasedAt?: string | null;
   /** Non-null while the plot can still be edited; may also be returned after publishing. */
-  draft: Record<string, unknown> | null;
+  draft?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
 
 export interface CreatorPlotListResponse {
   plots: CreatorPlot[];
-  nextCursor: string | null;
+  nextCursor?: string | null;
 }
 
 export interface CropCoordinates {

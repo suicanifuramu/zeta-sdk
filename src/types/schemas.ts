@@ -53,7 +53,7 @@ export interface LorebookDetail {
 
 export interface LorebookList {
   lorebooks: LorebookListItem[];
-  nextCursor: string | null;
+  nextCursor?: string | null;
 }
 
 export interface PluginCatalog {

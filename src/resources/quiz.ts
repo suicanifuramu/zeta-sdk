@@ -1,3 +1,4 @@
+import { path } from "../core/path.js";
 import { sleep } from "../core/sleep.js";
 import type { PlotDetailResponse } from "../types/plots.js";
 import type {
@@ -52,7 +53,8 @@ export class QuizResource extends Resource {
   }
 
   /**
-   * Joins the quiz with one plot. Accepts a bare plot id or a full selection.
+   * Joins the quiz with one plot. Accepts a bare plot id or `{ plotId }`.
+   * Always sends exactly `{ selection: { type: "SinglePlotSelection", plotId } }`.
    *
    * `POST /v1/daily-quizzes/{quizId}/selection` with
    * `{ selection: { type: "SinglePlotSelection", plotId } }`.
@@ -64,17 +66,15 @@ export class QuizResource extends Resource {
     selection: QuizJoinSelection | string,
     options: QuizRequestOptions = {},
   ): Promise<JoinQuizResponse> {
-    const body =
-      typeof selection === "string"
-        ? { type: "SinglePlotSelection", plotId: selection }
-        : {
-            type: selection.type ?? "SinglePlotSelection",
-            plotId: selection.plotId,
-          };
+    const plotId =
+      typeof selection === "string" ? selection : selection.plotId;
     return this.http.request<JoinQuizResponse>(
       "POST",
-      `/v1/daily-quizzes/${quizId}/selection`,
-      { body: { selection: body }, signal: options.signal },
+      path`/v1/daily-quizzes/${quizId}/selection`,
+      {
+        body: { selection: { type: "SinglePlotSelection", plotId } },
+        signal: options.signal,
+      },
     );
   }
 
@@ -91,7 +91,7 @@ export class QuizResource extends Resource {
   ): Promise<ClaimQuizResponse> {
     return this.http.request<ClaimQuizResponse>(
       "POST",
-      `/v1/daily-quizzes/${quizId}/claim-reward`,
+      path`/v1/daily-quizzes/${quizId}/claim-reward`,
       { signal: options.signal },
     );
   }
@@ -275,7 +275,7 @@ export class QuizResource extends Resource {
     try {
       return await this.http.request<PlotDetailResponse>(
         "GET",
-        `/v1/plots/${plotId}`,
+        path`/v1/plots/${plotId}`,
         { signal },
       );
     } catch {

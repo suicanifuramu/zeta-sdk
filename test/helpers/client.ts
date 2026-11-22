@@ -1,6 +1,8 @@
 import type { HeaderContext, ZetaLanguage } from "../../src/core/headers.js";
 import { HttpClient } from "../../src/core/http.js";
 import type { Logger } from "../../src/core/logger.js";
+import { createClientState, normalizeGender } from "../../src/core/state.js";
+import type { ClientState } from "../../src/core/state.js";
 import { MemoryTokenStore } from "../../src/core/storage.js";
 import { TokenManager } from "../../src/core/tokens.js";
 import type { MockFetch } from "./mock-fetch.js";
@@ -25,12 +27,15 @@ export interface TestHttpOptions {
   onAppVersionChange?: (version: string) => void;
   logger?: Logger;
   baseUrl?: string;
+  /** Initial stored gender (`""` when omitted). */
+  gender?: string;
 }
 
 export function createTestHttp(options: TestHttpOptions): {
   http: HttpClient;
   tokens: TokenManager;
   headerContext: HeaderContext;
+  state: ClientState;
 } {
   const headerContext: HeaderContext = {
     deviceId: options.deviceId ?? TEST_DEVICE_ID,
@@ -39,6 +44,8 @@ export function createTestHttp(options: TestHttpOptions): {
     sentry: options.sentry !== false,
   };
   const baseUrl = options.baseUrl ?? TEST_BASE_URL;
+  const state = createClientState();
+  state.gender = normalizeGender(options.gender);
 
   const tokens = new TokenManager({
     deviceId: headerContext.deviceId,
@@ -57,6 +64,7 @@ export function createTestHttp(options: TestHttpOptions): {
       "x-user-language": headerContext.language,
       "x-sticky": headerContext.deviceId,
     }),
+    getGender: () => state.gender,
     onTokens: options.onTokens,
     logger: options.logger,
   });
@@ -66,10 +74,11 @@ export function createTestHttp(options: TestHttpOptions): {
     fetch: options.mock.fetch,
     tokens,
     headers: headerContext,
+    state,
     extraHeaders: options.extraHeaders,
     logger: options.logger,
     onAppVersionChange: options.onAppVersionChange,
   });
 
-  return { http, tokens, headerContext };
+  return { http, tokens, headerContext, state };
 }

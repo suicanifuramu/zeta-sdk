@@ -1,3 +1,4 @@
+import { path } from "../../core/path.js";
 import { ZetaStream } from "../../core/sse.js";
 import type {
   ExampleChatRequestMessage,
@@ -65,7 +66,7 @@ export class CreatorExampleChatResource extends Resource {
     options: ExampleChatStreamOptions = {},
   ): Promise<ZetaStream<ExampleChatStreamEvent>> {
     const res = await this.http.stream(
-      `/v1/plots/${encodeURIComponent(plotId)}/example-chat`,
+      path`/v1/plots/${plotId}/example-chat`,
       toPayload(body),
       { signal: options.signal },
     );

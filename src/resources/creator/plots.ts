@@ -1,5 +1,6 @@
 import { ZetaApiError, ZetaError } from "../../core/errors.js";
 import type { QueryParams } from "../../core/http.js";
+import { path } from "../../core/path.js";
 import { sleep } from "../../core/sleep.js";
 import type {
   CreatorPlot,
@@ -107,7 +108,7 @@ export class CreatorPlotsResource extends Resource {
   ): Promise<CreatorPlot> {
     return this.http.request<CreatorPlot>(
       "GET",
-      `/v1/plots/${encodeURIComponent(plotId)}/creator`,
+      path`/v1/plots/${plotId}/creator`,
       { signal: options.signal },
     );
   }
@@ -126,7 +127,7 @@ export class CreatorPlotsResource extends Resource {
   ): Promise<CreatorPlot> {
     return this.http.request<CreatorPlot>(
       "PATCH",
-      `/v1/plots/${encodeURIComponent(plotId)}`,
+      path`/v1/plots/${plotId}`,
       { body, signal: options.signal },
     );
   }
@@ -145,7 +146,7 @@ export class CreatorPlotsResource extends Resource {
   ): Promise<CreatorPlot> {
     return this.http.request<CreatorPlot>(
       "PUT",
-      `/v1/plots/${encodeURIComponent(plotId)}`,
+      path`/v1/plots/${plotId}`,
       { body, signal: options.signal },
     );
   }
@@ -164,7 +165,7 @@ export class CreatorPlotsResource extends Resource {
   ): Promise<CreatorPlot> {
     return this.http.request<CreatorPlot>(
       "PATCH",
-      `/v1/plots/${encodeURIComponent(plotId)}/private`,
+      path`/v1/plots/${plotId}/private`,
       { body: { isPrivate }, signal: options.signal },
     );
   }
@@ -183,7 +184,7 @@ export class CreatorPlotsResource extends Resource {
   ): Promise<CreatorPlot> {
     return this.http.request<CreatorPlot>(
       "PATCH",
-      `/v1/plots/${encodeURIComponent(plotId)}/status`,
+      path`/v1/plots/${plotId}/status`,
       { body: { status }, signal: options.signal },
     );
   }

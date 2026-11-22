@@ -104,6 +104,8 @@ export interface TokenManagerOptions {
   baseUrl: string;
   /** Common headers for `POST /v1/auth/tokens`; requires no Authorization. */
   commonHeaders: () => Record<string, string>;
+  /** Stored account gender for `getState()`; `""` when unknown. */
+  getGender?: () => string;
   onTokens?: (tokens: {
     accessToken: string;
     refreshToken: string | null;
@@ -121,8 +123,8 @@ export interface AuthState {
   timezone: string;
   country: string;
   /**
-   * Kept for parity with the reference `AuthState`. The SDK does not persist a
-   * gender, so this is always an empty string.
+   * Stored account gender (`GET /v1/users/me`), uppercased; `""` when unknown.
+   * The reference keeps this in `localStorage`; the SDK keeps it on the client.
    */
   gender: string;
 }
@@ -150,6 +152,7 @@ export class TokenManager {
   private readonly fetchImpl: typeof fetch;
   private readonly baseUrl: string;
   private readonly commonHeaders: () => Record<string, string>;
+  private readonly getGender?: () => string;
   private readonly onTokens?: TokenManagerOptions["onTokens"];
   private readonly logger?: Logger;
   private refreshPromise: Promise<string> | null = null;
@@ -160,6 +163,7 @@ export class TokenManager {
     this.fetchImpl = options.fetch;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.commonHeaders = options.commonHeaders;
+    this.getGender = options.getGender;
     this.onTokens = options.onTokens;
     this.logger = options.logger;
   }
@@ -192,7 +196,7 @@ export class TokenManager {
       userId: stringClaim(payload, "uid") || stringClaim(payload, "sub"),
       timezone: stringClaim(payload, "tz"),
       country: stringClaim(payload, "cty"),
-      gender: "",
+      gender: this.getGender ? this.getGender() : "",
     };
   }
 

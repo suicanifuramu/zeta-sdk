@@ -79,7 +79,7 @@ describe("CreatorPlotsResource", () => {
     expect(mock.calls[0]!.method).toBe("POST");
     expect(mock.calls[0]!.url).toBe(`${TEST_BASE_URL}/v1/plots`);
     expect(mock.calls[0]!.body).toBeNull();
-    expect(mock.calls[0]!.headers["Content-Type"]).toBeUndefined();
+    expect(mock.calls[0]!.headers["Content-Type"]).toBe("application/json");
   });
 
   it("gets a creator plot", async () => {

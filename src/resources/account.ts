@@ -1,3 +1,5 @@
+import { path } from "../core/path.js";
+import { normalizeGender } from "../core/state.js";
 import type {
   CoinBalanceResponse,
   CreatorStatsResponse,
@@ -19,16 +21,23 @@ function valueOrNull<T>(result: PromiseSettledResult<T>): T | null {
 /** Users, coins, zeta-pass, notifications, store products and the session overview. */
 export class AccountResource extends Resource {
   /**
-   * Current user's profile.
+   * Current user's profile. Stores the profile gender on the client (the
+   * reference calls `setGender(profile.gender)` after a session refresh).
    *
    * `GET /v1/users/me`
    *
    * @see api.ts:getMyProfile
    */
   async getMe(options: { signal?: AbortSignal } = {}): Promise<MyProfileResponse> {
-    return this.http.request<MyProfileResponse>("GET", "/v1/users/me", {
-      signal: options.signal,
-    });
+    const profile = await this.http.request<MyProfileResponse>(
+      "GET",
+      "/v1/users/me",
+      { signal: options.signal },
+    );
+    if (typeof profile.gender === "string") {
+      this.http.state.gender = normalizeGender(profile.gender);
+    }
+    return profile;
   }
 
   /**
@@ -161,7 +170,7 @@ export class AccountResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "GET",
-      `/v1/app-push/settings/${encodeURIComponent(type)}`,
+      path`/v1/app-push/settings/${type}`,
       { signal: options.signal },
     );
   }

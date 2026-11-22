@@ -1,6 +1,7 @@
 import type { HttpClient } from "../core/http.js";
 import { toFormData } from "../core/multipart.js";
 import type { FileInput } from "../core/multipart.js";
+import { path } from "../core/path.js";
 import type { ImageUploadResponse } from "../types/images.js";
 import type { CropCoordinates } from "../types/creator.js";
 import type {
@@ -22,9 +23,10 @@ import type {
 import { Resource } from "./base.js";
 
 function cropField(
-  value: string | CropCoordinates | undefined,
+  value: string | CropCoordinates | null | undefined,
 ): string | undefined {
-  if (value === undefined) return undefined;
+  // The reference only appends the field when `cropCoordinates` is truthy.
+  if (value === undefined || value === null || value === "") return undefined;
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
@@ -117,7 +119,7 @@ export class UserChatProfilesResource extends Resource {
     }
     return this.http.request<unknown>(
       "PATCH",
-      `/v1/user-chat-profiles/${profileId}`,
+      path`/v1/user-chat-profiles/${profileId}`,
       { body, signal: options.signal },
     );
   }
@@ -135,7 +137,7 @@ export class UserChatProfilesResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "DELETE",
-      `/v1/user-chat-profiles/${profileId}`,
+      path`/v1/user-chat-profiles/${profileId}`,
       { signal: options.signal },
     );
   }
@@ -155,7 +157,7 @@ export class UserChatProfilesResource extends Resource {
   ): Promise<SelectProfileResponse> {
     return this.http.request<SelectProfileResponse>(
       "PUT",
-      `/v1/user-chat-profiles/${profileId}/selected`,
+      path`/v1/user-chat-profiles/${profileId}/selected`,
       {
         body: { plotId: target.plotId, roomId: target.roomId },
         signal: options.signal,
@@ -176,7 +178,7 @@ export class UserChatProfilesResource extends Resource {
   ): Promise<unknown> {
     return this.http.request<unknown>(
       "PUT",
-      `/v1/user-chat-profiles/${profileId}/default`,
+      path`/v1/user-chat-profiles/${profileId}/default`,
       { body: {}, signal: options.signal },
     );
   }
@@ -222,7 +224,7 @@ export class RoomPlotChatProfilesResource extends Resource {
   ): Promise<SelectPlotChatProfileResponse> {
     return this.http.request<SelectPlotChatProfileResponse>(
       "POST",
-      `/v1/rooms/${selection.roomId}/user-plot-chat-profiles/selected`,
+      path`/v1/rooms/${selection.roomId}/user-plot-chat-profiles/selected`,
       {
         body: {
           plotChatProfileId: selection.plotChatProfileId,
@@ -251,7 +253,7 @@ export class RoomPlotChatProfilesResource extends Resource {
   ): Promise<MyPlotChatProfileResponse> {
     return this.http.request<MyPlotChatProfileResponse>(
       "GET",
-      `/v1/rooms/${roomId}/user-plot-chat-profiles/me`,
+      path`/v1/rooms/${roomId}/user-plot-chat-profiles/me`,
       { signal: options.signal },
     );
   }
@@ -275,7 +277,7 @@ export class RoomPlotChatProfilesResource extends Resource {
     if (input.imageUrl !== undefined) body.imageUrl = input.imageUrl;
     return this.http.request<unknown>(
       "PATCH",
-      `/v1/rooms/${roomId}/user-plot-chat-profiles/me`,
+      path`/v1/rooms/${roomId}/user-plot-chat-profiles/me`,
       { body, signal: options.signal },
     );
   }
@@ -295,7 +297,7 @@ export class RoomPlotChatProfilesResource extends Resource {
   ): Promise<SelectPlotChatProfileResponse> {
     return this.http.request<SelectPlotChatProfileResponse>(
       "PUT",
-      `/v1/rooms/${roomId}/user-plot-chat-profiles/${plotChatProfileId}/selected`,
+      path`/v1/rooms/${roomId}/user-plot-chat-profiles/${plotChatProfileId}/selected`,
       { body: { plotId }, signal: options.signal },
     );
   }
