@@ -3,33 +3,34 @@
  *
  * Usage (Node 24, after `pnpm build`):
  *   ZETA_DEVICE_ID=... ZETA_REFRESH_TOKEN=... node examples/basic.ts
+ *
+ * Refresh tokens are single-use: every refresh rotates them. The rotated pair
+ * is kept in ZETA_TOKEN_FILE (default `.zeta-tokens.json`); ZETA_REFRESH_TOKEN
+ * is only used to create that file on the first run.
  */
 
 import { ZetaClient } from "zeta-sdk";
+import { FileTokenStore } from "zeta-sdk/node";
 
-function requiredEnv(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    console.error(
-      `Missing ${name}. Set ZETA_DEVICE_ID and ZETA_REFRESH_TOKEN in the environment ` +
-        "(see .env.example and the README).",
-    );
-    process.exit(1);
-  }
-  return value;
+const deviceId = process.env.ZETA_DEVICE_ID?.trim();
+if (!deviceId) {
+  console.error("Missing ZETA_DEVICE_ID (see the README).");
+  process.exit(1);
 }
 
-const deviceId = requiredEnv("ZETA_DEVICE_ID");
-const refreshToken = requiredEnv("ZETA_REFRESH_TOKEN");
+const tokenStore = new FileTokenStore(
+  process.env.ZETA_TOKEN_FILE?.trim() || ".zeta-tokens.json",
+  { seed: { refreshToken: process.env.ZETA_REFRESH_TOKEN?.trim() || null } },
+);
+const stored = await tokenStore.load();
+if (!stored.refreshToken && !stored.accessToken) {
+  console.error(
+    `No tokens in ${tokenStore.path}. Set ZETA_REFRESH_TOKEN for the first run (see the README).`,
+  );
+  process.exit(1);
+}
 
-const client = new ZetaClient({
-  deviceId,
-  refreshToken,
-  onTokens: ({ refreshToken: next }) => {
-    // The refresh token rotates; persist it or the next run will be logged out.
-    if (next) console.error("[tokens] store the rotated refresh token");
-  },
-});
+const client = new ZetaClient({ deviceId, tokenStore });
 
 const me = await client.account.getMe();
 console.log(`user: ${me.name || me.nickname || me.id}`);

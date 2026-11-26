@@ -224,8 +224,8 @@ export class HttpClient {
     let versionRetried = false;
 
     while (true) {
-      await this.tokens.ensureAccessToken();
-      const headers = this.buildHeaders(options.headers, true, "application/json");
+      const token = await this.tokens.ensureAccessToken();
+      const headers = this.buildHeaders(options.headers, token, "application/json");
       headers.accept = "text/event-stream";
 
       const response = await this.fetchImpl(`${this.baseUrl}${requestPath}`, {
@@ -237,7 +237,8 @@ export class HttpClient {
 
       if (response.status === 401 && !authRetried) {
         authRetried = true;
-        await this.tokens.refresh({ force: true });
+        await response.text().catch(() => "");
+        await this.tokens.handleUnauthorized(token);
         continue;
       }
 
@@ -261,9 +262,10 @@ export class HttpClient {
     }
   }
 
+  /** `token` is the access token returned by `ensureAccessToken()`, or null for `auth: false`. */
   private buildHeaders(
     perCall: Record<string, string> | undefined,
-    auth: boolean,
+    token: string | null,
     contentType: string | null,
   ): Record<string, string> {
     const headers: Record<string, string> = {
@@ -276,10 +278,7 @@ export class HttpClient {
       headers["Content-Type"] = contentType;
     }
 
-    if (auth) {
-      const token = this.tokens.getAccessToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     return headers;
   }
@@ -295,12 +294,8 @@ export class HttpClient {
     let versionRetried = false;
 
     while (true) {
-      if (options.auth) await this.tokens.ensureAccessToken();
-      const headers = this.buildHeaders(
-        options.headers,
-        options.auth,
-        contentType,
-      );
+      const token = options.auth ? await this.tokens.ensureAccessToken() : null;
+      const headers = this.buildHeaders(options.headers, token, contentType);
 
       const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
@@ -312,7 +307,8 @@ export class HttpClient {
       if (response.status === 401 && options.auth && !authRetried) {
         authRetried = true;
         this.logger?.debug?.("[http] 401 received; refreshing token");
-        await this.tokens.refresh({ force: true });
+        await response.text().catch(() => "");
+        await this.tokens.handleUnauthorized(token);
         continue;
       }
 

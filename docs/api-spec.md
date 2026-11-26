@@ -167,7 +167,14 @@ Behavior, quoted from the code:
 - On 2xx: the body must contain `accessToken`, otherwise
   `throw new Error("accessToken is missing in response")` (`279-280`).
 - Token rotation: `storeAccessToken(data.accessToken)`; if `data.refreshToken` is present it replaces
-  the stored refresh token (`282-283`). So rotation is supported but optional.
+  the stored refresh token (`282-283`). So rotation is supported but optional in the client code.
+- **Observed server behavior (not from the reference code):** refresh tokens are single-use. Every
+  successful refresh returns a new `refreshToken`, and the one sent in the request stops working
+  immediately; reusing it returns 401. Refreshing without persisting the response therefore
+  loses the session. Confirmed in operation when a script refreshed without saving the response
+  and the stored tokens were rejected afterwards. Whether a reused token also revokes its
+  successor ("family" revocation) is unknown. The SDK's persistence guard
+  (`docs/sdk-design.md`, `TokenManager`) is built on this behavior.
 - After success: `scheduleRefresh()`, dispatch a `zeta-auth-updated` window event carrying
   `getAuthState()`, return the access token.
 

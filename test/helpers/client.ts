@@ -4,7 +4,9 @@ import type { Logger } from "../../src/core/logger.js";
 import { createClientState, normalizeGender } from "../../src/core/state.js";
 import type { ClientState } from "../../src/core/state.js";
 import { MemoryTokenStore } from "../../src/core/storage.js";
+import type { TokenStore } from "../../src/core/storage.js";
 import { TokenManager } from "../../src/core/tokens.js";
+import type { RefreshPolicy, TokensHandler } from "../../src/core/tokens.js";
 import type { MockFetch } from "./mock-fetch.js";
 
 export const TEST_BASE_URL = "https://api.test.invalid";
@@ -19,11 +21,16 @@ export interface TestHttpOptions {
   sentry?: boolean;
   accessToken?: string | null;
   refreshToken?: string | null;
+  /** Replaces the default MemoryTokenStore seeded from accessToken/refreshToken. */
+  store?: TokenStore;
+  refreshPolicy?: RefreshPolicy;
+  /**
+   * Defaults to true so transport tests can refresh with the memory store.
+   * Persistence tests set it to false.
+   */
+  unsafeEphemeralRefresh?: boolean;
   extraHeaders?: Record<string, string>;
-  onTokens?: (tokens: {
-    accessToken: string;
-    refreshToken: string | null;
-  }) => void | Promise<void>;
+  onTokens?: TokensHandler;
   onAppVersionChange?: (version: string) => void;
   logger?: Logger;
   baseUrl?: string;
@@ -49,10 +56,14 @@ export function createTestHttp(options: TestHttpOptions): {
 
   const tokens = new TokenManager({
     deviceId: headerContext.deviceId,
-    store: new MemoryTokenStore({
-      accessToken: options.accessToken ?? null,
-      refreshToken: options.refreshToken ?? null,
-    }),
+    store:
+      options.store ??
+      new MemoryTokenStore({
+        accessToken: options.accessToken ?? null,
+        refreshToken: options.refreshToken ?? null,
+      }),
+    refreshPolicy: options.refreshPolicy,
+    unsafeEphemeralRefresh: options.unsafeEphemeralRefresh ?? true,
     fetch: options.mock.fetch,
     baseUrl,
     commonHeaders: () => ({

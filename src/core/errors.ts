@@ -51,6 +51,59 @@ export class ZetaAuthError extends ZetaError {
   }
 }
 
+/** Persistence sinks that can fail after a refresh. */
+export type TokenPersistSink = "store" | "onTokens";
+
+export interface ZetaTokenPersistErrorInit {
+  tokens: { accessToken: string | null; refreshToken: string | null };
+  failed: readonly TokenPersistSink[];
+  storeError?: unknown;
+  callbackError?: unknown;
+}
+
+/**
+ * A refresh succeeded but the rotated tokens could not be persisted.
+ *
+ * The server has already invalidated the previous refresh token, so the only
+ * valid copy lives in memory (`client.auth`) and on this error's `tokens`
+ * property. `tokens` is non-enumerable so it does not show up in
+ * `JSON.stringify` or default `console.log` output. Until `auth.flush()`
+ * succeeds (or `auth.markPersisted()` is called after saving `tokens`
+ * yourself), every authenticated request fails with this error instead of
+ * running on credentials that would be lost when the process exits.
+ *
+ * Not a `ZetaAuthError` on purpose: generic "re-login" handling must not
+ * swallow it.
+ */
+export class ZetaTokenPersistError extends ZetaError {
+  declare readonly tokens: {
+    readonly accessToken: string | null;
+    readonly refreshToken: string | null;
+  };
+  readonly failed: readonly TokenPersistSink[];
+  readonly storeError?: unknown;
+  readonly callbackError?: unknown;
+
+  constructor(message: string, init: ZetaTokenPersistErrorInit) {
+    const cause = init.failed.includes("store")
+      ? init.storeError
+      : init.callbackError;
+    super(message, { cause });
+    Object.defineProperty(this, "tokens", {
+      value: Object.freeze({
+        accessToken: init.tokens.accessToken,
+        refreshToken: init.tokens.refreshToken,
+      }),
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+    this.failed = Object.freeze([...init.failed]);
+    if (init.failed.includes("store")) this.storeError = init.storeError;
+    if (init.failed.includes("onTokens")) this.callbackError = init.callbackError;
+  }
+}
+
 export interface ZetaStreamErrorInit {
   path?: string;
   status?: number;

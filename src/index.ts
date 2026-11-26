@@ -6,12 +6,15 @@ export {
   ZetaAuthError,
   ZetaError,
   ZetaStreamError,
+  ZetaTokenPersistError,
   ZetaValidationError,
 } from "./core/errors.js";
 export type {
+  TokenPersistSink,
   ZetaApiErrorInit,
   ZetaAuthErrorInit,
   ZetaStreamErrorInit,
+  ZetaTokenPersistErrorInit,
 } from "./core/errors.js";
 
 export {
@@ -66,12 +69,17 @@ export { createClientState, normalizeGender } from "./core/state.js";
 export type { ClientState } from "./core/state.js";
 
 export { MemoryTokenStore } from "./core/storage.js";
-export type { MemoryTokenStoreOptions, TokenStore } from "./core/storage.js";
+export type {
+  MemoryTokenStoreOptions,
+  StoredTokens,
+  TokenStore,
+} from "./core/storage.js";
 
 export { parseCredentials, TokenManager } from "./core/tokens.js";
 export type {
   AuthState,
   ParsedCredentials,
+  RefreshPolicy,
   RefreshTokenResponse,
   TokenManagerOptions,
 } from "./core/tokens.js";

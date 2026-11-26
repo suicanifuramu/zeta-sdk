@@ -24,7 +24,8 @@ contributors can work in parallel without conflicts.
   Relative imports use the `.js` extension.
 - Scripts: `build`, `typecheck` (`tsc --noEmit`), `typecheck:examples`, `test` (`vitest run`).
 - `package.json`: `"name": "zeta-sdk"`, `"type": "module"`, `"private": true`, `exports` map with
-  `"."` -> `dist/index.js` (+ types), `"engines": { "node": ">=18" }`.
+  `"."` -> `dist/index.js` and `"./node"` -> `dist/node/index.js` (+ types),
+  `"engines": { "node": ">=18" }`.
 
 ## Layout
 
@@ -36,8 +37,9 @@ src/
     errors.ts              ZetaError (base), ZetaApiError, ZetaAuthError, ZetaStreamError
     headers.ts             buildCommonHeaders(), language mapping, sentry trace/baggage
     jwt.ts                 decodeJwtPayload(), getTokenExpiry()
-    tokens.ts              TokenManager (single-flight refresh, expiry, rotation, import parsing)
-    storage.ts             TokenStore interface + MemoryTokenStore
+    tokens.ts              TokenManager (single-flight refresh, expiry, rotation, persistence
+                           guard, import parsing)
+    storage.ts             TokenStore interface (load/save/withLock) + MemoryTokenStore
     http.ts                HttpClient: request<T>(), stream(), multipart(); 401 + APP_UPDATE retry
     sse.ts                 parseSSE(ReadableStream) -> AsyncIterable<unknown>; ZetaStream<T>
     multipart.ts           FileInput type + toFormData helpers
@@ -67,6 +69,9 @@ src/
     index.ts               re-exports
     *.ts                   all types from api-spec §7 (types.ts, schemas.ts as plain TS types —
                            no zod at runtime, api.ts extra types), split by domain
+  node/
+    index.ts               "zeta-sdk/node" entry (Node.js only; the main entry stays browser-safe)
+    file-token-store.ts    FileTokenStore: atomic JSON file + cross-process lock file
   helpers/
     image-url.ts, cyoa.ts, info-box.ts, plot-limits.ts, story-style.ts, ...
                            (pure functions from api-spec §8; story-style.ts holds the
@@ -83,11 +88,14 @@ test/
 ```ts
 const zeta = new ZetaClient({
   deviceId: "…",                 // required (x-sticky + refresh body)
-  refreshToken: "…",             // optional if accessToken given
-  accessToken: "…",              // optional
-  tokenStore?: TokenStore,       // default MemoryTokenStore seeded from the options above
-  onTokens?: (t: { accessToken: string; refreshToken: string | null }) => void | Promise<void>,
-                                 // fired after every successful refresh (persist rotated token!)
+  refreshToken: "…",             // seeds the default MemoryTokenStore; not with tokenStore
+  accessToken: "…",              // seeds the default MemoryTokenStore; not with tokenStore
+  tokenStore?: TokenStore,       // default MemoryTokenStore (not persistent);
+                                 // FileTokenStore from "zeta-sdk/node" for scripts
+  onTokens?: (t: StoredTokens) => void | Promise<void>,
+                                 // persistence sink; a throw is a ZetaTokenPersistError
+  refreshPolicy?: "auto" | "never", // "never": never spend the refresh token
+  unsafeEphemeralRefresh?: boolean, // allow refresh without any persistence
   language?: "JAPANESE" | "ENGLISH" | "KOREAN",  // default: from Intl locale, spec §2 mapping
   gender?: string,               // stored account gender (uppercased); ranking default
   appVersion?: string,           // default DEFAULT_APP_VERSION; auto-bumped on APP_UPDATE_REQUIRED
@@ -105,7 +113,8 @@ zeta.messages.stream(roomId, body, { signal })   // -> ZetaStream<ChatStreamEven
 zeta.messages.send(roomId, body, { signal, onEvent }) // consumes stream -> ChatStreamResult
 zeta.creator.plots.list(...)
 zeta.auth.refresh({ force?: boolean })           // exposes TokenManager operations
-zeta.auth.getState()
+zeta.auth.getState()                             // + refreshPolicy, persistPending
+zeta.auth.load() / flush() / markPersisted() / clear()
 zeta.gender                                      // stored account gender ("" when unknown)
 zeta.setGender("FEMALE")
 zeta.startSentryTransaction("Chat")              // new trace id + transaction name
@@ -126,8 +135,10 @@ an options object when there are more than two optional parameters.
   - JSON body -> `Content-Type: application/json`. POST/PUT/PATCH/DELETE always send
     `Content-Type: application/json`, with or without a body (like the reference
     `post`/`put`/`patch`/`del` helpers); GET never does.
-  - Before the call: `await tokens.ensureAccessToken()` when `auth` is true (refresh if <= 30 s left).
-  - 401 (and `auth`): `tokens.refresh({ force: true })` then retry exactly once.
+  - Before the call: `await tokens.ensureAccessToken()` when `auth` is true (refresh if <= 30 s left;
+    flush a pending persist first, failing with `ZetaTokenPersistError` while it still fails).
+  - 401 (and `auth`): `tokens.handleUnauthorized(usedToken)` (reuse a newer in-memory token, else
+    `refresh({ force: true })`) then retry exactly once.
   - 400 with `code === "APP_UPDATE_REQUIRED"`: parse `data` (string -> JSON.parse again), read
     `minimumRequiredVersion`; if present and different, update the instance app version, fire
     `onAppVersionChange`, retry exactly once.
@@ -140,13 +151,33 @@ an options object when there are more than two optional parameters.
   lines, skip `[DONE]`, JSON parse per `data:` line, flush remaining buffer). Parse failures are
   reported via `logger.warn` and skipped. Abort -> iteration ends silently.
 - `ZetaStream<T>`: `AsyncIterable<T>` + `abort()`; consumes the body once.
-- `TokenManager`:
+- `TokenManager` (refresh tokens are single-use, see api-spec §3.2; the manager is fail-closed):
   - refresh: `POST /v1/auth/tokens` body `{ deviceId, type: "refresh", refreshToken }`, no
-    Authorization; single-flight; when not forced and the current token has > 10 min left, return it.
-  - 401/403 from refresh -> clear access + refresh tokens in the store, throw `ZetaAuthError`.
-  - missing `accessToken` in response -> `ZetaAuthError`.
-  - rotation: store `refreshToken` when present; call `onTokens`.
+    Authorization, no AbortSignal; single-flight; when not forced and the current token has
+    > 10 min left, return it.
+  - The sequence reload -> refresh -> save runs inside `store.withLock` when the store has one.
+    After the reload, an access token different from the one held before and valid for > 30 s
+    (stored by another process) is returned without a network call.
+  - Refuses to refresh (`ZetaAuthError`, no request) unless `store.persistent`, `onTokens` or
+    `unsafeEphemeralRefresh`. `ZetaClient` checks the same at construction (`TypeError`).
+  - Persist: `store.save(pair)` then `onTokens(pair)`, both awaited before the refresh resolves.
+    A failure keeps the pair in memory, marks it pending and throws `ZetaTokenPersistError`
+    (`tokens` non-enumerable). `ensureAccessToken`/`refresh` retry the failed sinks first;
+    `flush()` does it explicitly, `markPersisted()` drops the pending state.
+  - 401/403 from refresh: re-read the store; if it holds a different refresh token (rotated by a
+    client without the lock) retry once with it. Otherwise forget the tokens in memory, remember
+    the rejected refresh token (a stored pair with it is ignored) and throw `ZetaAuthError`. The
+    store is never cleared automatically; only `clear()` (explicit logout) writes empty tokens.
+  - missing `accessToken` in response -> `ZetaAuthError` (a rotated `refreshToken` in the same
+    response is persisted first). Missing `refreshToken` -> keep the old one and `logger.warn`.
+  - `refreshPolicy: "never"`: never calls the endpoint; an expired token is re-read from the
+    store, otherwise `ZetaAuthError`.
   - No background timers (no `scheduleRefresh`); refresh is lazy via `ensureAccessToken`.
+- `FileTokenStore` (`zeta-sdk/node`): JSON `{ accessToken, refreshToken, updatedAt, ...unknown }`;
+  save = temp file + fsync + rename (retried on Windows sharing errors), mode 0600; seed =
+  create-only via `link` (never overwrites); lock = `open(<file>.lock, "wx")` with pid/id,
+  heartbeat (`utimes`) every `staleLockMs / 3`, stale when the pid is dead or the heartbeat is
+  older than `staleLockMs`.
 - Headers: exactly spec §2 (lowercase `accept`, `x-client-version`, `x-client-native-version`,
   `x-client-type: app`, `x-device-type: android`, `x-user-language`, `x-sticky: <deviceId>`,
   `sentry-trace`, `baggage`). Per-call overrides allowed (search autocomplete uses
@@ -160,6 +191,10 @@ an options object when there are more than two optional parameters.
   using `test/helpers/mock-fetch.ts`.
 - Core: refresh single-flight, 401 retry once, APP_UPDATE_REQUIRED retry once, error parsing,
   SSE parsing across chunk boundaries / CRLF / comments / `[DONE]` / trailing buffer, abort.
+- Token persistence: construction guard, persist-before-resolve, persist failure blocks requests
+  and recovers via flush, 401/403 never clears the store, reload-before-refresh, lock usage,
+  `refreshPolicy: "never"`; `FileTokenStore` against a real temp directory (atomic save, seed
+  race, lock exclusion/timeout/stale removal, two managers sharing one refresh).
 - No real network in tests.
 
 ## Deviations
@@ -200,9 +235,12 @@ an options object when there are more than two optional parameters.
   5000 ms sleep after each check, including the last one (plus the initial 1000 ms). A failing
   poll GET rejects with a `ZetaError` whose `cause` is the transport error; the reference marks
   the job failed and returns instead of throwing.
-- A throwing/rejecting `onTokens` callback is logged with `logger.warn` and does not fail the
-  refresh: the rotated tokens are already stored, and failing the request would leave the caller
-  with a stale auth state.
+- Token persistence is fail-closed because refresh tokens are single-use (the reference keeps
+  them in `localStorage`, which cannot fail silently in the same way). A throwing/rejecting
+  `onTokens` or `store.save` fails the refresh with `ZetaTokenPersistError` and blocks
+  authenticated requests until the pair is persisted. The reference clears the session on a
+  401/403 refresh; the SDK only forgets the tokens in memory and never deletes them from the
+  store, since a wrong deletion of the only valid refresh token is irreversible.
 - `ZetaStreamError` exposes `code` and `serverMessage` parsed from the response body for every
   non-2xx status (the message format stays `POST <path> -> <status>`, with the body only on 400).
 - `creator.plots.updateSettings` always sends exactly `{ stylePreset, infoBoxSetting, cyoaSetting }`,

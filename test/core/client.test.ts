@@ -18,7 +18,10 @@ import { CreatorImagesResource } from "../../src/resources/creator/images.js";
 import { CreatorExampleChatResource } from "../../src/resources/creator/example-chat.js";
 import { CreatorLorebooksResource } from "../../src/resources/creator/lorebooks.js";
 import { CreatorPluginsResource } from "../../src/resources/creator/plugins.js";
+import { MemoryTokenStore } from "../../src/core/storage.js";
+import type { StoredTokens } from "../../src/core/storage.js";
 import { createMockFetch } from "../helpers/mock-fetch.js";
+import { TestTokenStore } from "../helpers/token-store.js";
 
 const mock = createMockFetch();
 
@@ -98,9 +101,84 @@ describe("ZetaClient", () => {
     });
   });
 
+  describe("single-use refresh token guard", () => {
+    it("rejects a refresh token without any persistence", () => {
+      expect(
+        () =>
+          new ZetaClient({
+            deviceId: "device-fake-0001",
+            refreshToken: "refresh-fake",
+            fetch: mock.fetch,
+          }),
+      ).toThrow(/single-use/);
+    });
+
+    it("rejects a non-persistent custom store without onTokens", () => {
+      expect(
+        () =>
+          new ZetaClient({
+            deviceId: "device-fake-0001",
+            tokenStore: new MemoryTokenStore({ refreshToken: "refresh-fake" }),
+            fetch: mock.fetch,
+          }),
+      ).toThrow(/single-use/);
+    });
+
+    it.each([
+      ["onTokens", { onTokens: (): void => undefined }],
+      ["a persistent store", { tokenStore: new TestTokenStore() }],
+      ['refreshPolicy "never"', { refreshPolicy: "never" as const }],
+      ["the explicit opt-out", { unsafeEphemeralRefresh: true }],
+    ])("accepts a refresh token with %s", (_label, extra) => {
+      const options =
+        "tokenStore" in extra
+          ? { deviceId: "device-fake-0001", fetch: mock.fetch, ...extra }
+          : {
+              deviceId: "device-fake-0001",
+              refreshToken: "refresh-fake",
+              fetch: mock.fetch,
+              ...extra,
+            };
+      expect(() => new ZetaClient(options)).not.toThrow();
+    });
+
+    it("accepts an access token alone (nothing to rotate)", () => {
+      expect(
+        () =>
+          new ZetaClient({
+            deviceId: "device-fake-0001",
+            accessToken: "aaa.bbb.ccc",
+            fetch: mock.fetch,
+          }),
+      ).not.toThrow();
+    });
+
+    it("rejects initial tokens next to a tokenStore", () => {
+      expect(
+        () =>
+          new ZetaClient({
+            deviceId: "device-fake-0001",
+            tokenStore: new TestTokenStore(),
+            refreshToken: "refresh-fake",
+            fetch: mock.fetch,
+          }),
+      ).toThrow(/seed/);
+    });
+
+    it("rejects an unknown refreshPolicy", () => {
+      expect(
+        () =>
+          new ZetaClient({
+            deviceId: "device-fake-0001",
+            fetch: mock.fetch,
+            refreshPolicy: "sometimes" as never,
+          }),
+      ).toThrow(TypeError);
+    });
+  });
+
   it("wires the provided token store and onTokens callback", async () => {
-    const tokens: Array<{ accessToken: string; refreshToken: string | null }> =
-      [];
+    const tokens: StoredTokens[] = [];
     const client = new ZetaClient({
       deviceId: "device-fake-0001",
       accessToken: "aaa.bbb.ccc",

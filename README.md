@@ -44,8 +44,13 @@ pnpm add git+ssh://git@<host>/<owner>/zeta-sdk.git
 3. `Application` タブ → `Cookies` → `https://zeta-ai.io/` を開く。
 4. 一覧から `DEVICE_ID` と `REFRESH_TOKEN` の値をコピーする。
 
-この 2 つを `ZetaClient` に渡します。Cookie 文字列や JSON をそのまま渡したい場合は
+この 2 つを `ZetaClient` に渡します（refresh token は `FileTokenStore` の `seed` として
+渡すのが推奨です。「トークンの保存」を参照）。Cookie 文字列や JSON をそのまま渡したい場合は
 `ZetaClient.parseCredentials` を使えます。
+
+コピーした refresh token はブラウザのセッションと同じものです。ブラウザ側がそのトークンで
+更新すると SDK 側のトークンが無効になる可能性があるため（未検証）、コピーした後は
+そのブラウザセッションを使わないでください。
 
 ```ts
 import { ZetaClient } from "zeta-sdk";
@@ -71,14 +76,15 @@ const fromToken = ZetaClient.parseCredentials("<refresh-token>");
 
 ```ts
 import { ZetaClient } from "zeta-sdk";
+import { FileTokenStore } from "zeta-sdk/node";
 
 const client = new ZetaClient({
   deviceId: process.env.ZETA_DEVICE_ID!,
-  refreshToken: process.env.ZETA_REFRESH_TOKEN!,
-  // refresh token はローテーションされる。必ず永続化する
-  onTokens: async ({ accessToken, refreshToken }) => {
-    await saveTokens({ accessToken, refreshToken });
-  },
+  // refresh token は使い捨て。ローテーション後の値をファイルに保存し続ける。
+  // seed はファイルがまだ無い初回だけ使われる
+  tokenStore: new FileTokenStore("./.zeta-tokens.json", {
+    seed: { refreshToken: process.env.ZETA_REFRESH_TOKEN },
+  }),
 });
 
 const me = await client.account.getMe();
@@ -93,6 +99,7 @@ console.log(plot.name);
 
 access token はリクエスト前に自動更新されます（残り 30 秒未満で更新、強制更新は
 `client.auth.refresh({ force: true })`）。401 のときは一度だけ再取得して再試行します。
+更新は refresh token を消費するので、保存先の設定は必須です（次節）。
 
 ### レスポンスの検証について
 
@@ -101,58 +108,136 @@ SDK はパースした JSON をそのまま宣言した型として返します�
 フォールバックする箇所は同じようにフォールバックします）。型と実際のレスポンスがずれる
 可能性は利用側で考慮してください。
 
-## トークンの保存（onTokens / TokenStore）
+## トークンの保存（refresh token は使い捨て）
 
-`POST /v1/auth/tokens` は refresh token をローテーションすることがあります。返ってきた
-`refreshToken` を保存しないと、次回起動時にログアウトします。`onTokens` は更新成功のたびに
-呼ばれます（SDK 内では保存済みですが、プロセス外への永続化は利用側の責任です）。
+Zeta の refresh token は**使い捨て**です。`POST /v1/auth/tokens` を呼ぶたびに新しい
+refresh token が返り、使った方はその場で無効になります。新しい値を保存せずにプロセスが
+終わると、手元に残るのは無効なトークンだけになり、ブラウザから取り直すしかありません。
+
+そのため SDK は、ローテーション後のトークンの保存先がない状態では更新しません
+（fail-closed）。
+
+| 状況 | 挙動 |
+|---|---|
+| `refreshToken` を渡したのに、永続ストアも `onTokens` もない | `new ZetaClient()` が `TypeError` |
+| 永続でない `tokenStore`（`MemoryTokenStore` など）を `onTokens` なしで渡した | 同上 |
+| `tokenStore` と `accessToken` / `refreshToken` を同時に渡した | 同上（初期値はストア側の `seed` で渡す） |
+| 保存（`store.save` / `onTokens`）が失敗した | 新トークンはメモリに保持したまま `ZetaTokenPersistError`。保存できるまで認証付きリクエストはすべて止まる |
+| 更新 API が 401/403 を返した | メモリ上のトークンだけ破棄して `ZetaAuthError`。保存先のトークンは**消さない**。同じトークンは二度と送らない |
+
+### FileTokenStore（Node.js、推奨）
+
+```ts
+import { FileTokenStore } from "zeta-sdk/node";
+
+const tokenStore = new FileTokenStore("./secrets/account-a.tokens.json", {
+  // ファイルがまだ無いときだけ書き込まれる。既存ファイルがあれば無視（ファイル側が新しい）
+  seed: { refreshToken: process.env.ZETA_REFRESH_TOKEN },
+});
+
+const client = new ZetaClient({ deviceId, tokenStore });
+```
+
+- 書き込みはアトミックです。同じディレクトリに一時ファイルを書いて fsync してから
+  rename するので、途中で落ちても壊れたファイルが残りません。ファイルは mode 0600 で作られます。
+- `<file>.lock` による排他ロックで、同じファイルを使う複数プロセスのうち更新するのは
+  1 つだけになります。待っていた側はロック取得後にファイルを読み直し、更新済みの access
+  token をそのまま使います。古い refresh token をもう一度使うことはありません。
+- 死んだプロセスが残したロック（pid で判定）や、heartbeat が `staleLockMs`（既定 60 秒）
+  途絶えたロックは自動で外れます。
+- `seed` は排他的に作成するので、並行起動しても既存ファイルを上書きしません。
+- ファイル内の未知のキー（`deviceId` など）は保存時にそのまま残ります。
+- ファイルの中身は秘密情報です。リポジトリに入れないでください（`.gitignore` に
+  `.zeta-tokens*` と `*.tokens.json` を入れてあります）。
+
+再ログインするときは、ファイルを消して `seed` で作り直すか、
+`await tokenStore.save({ accessToken: null, refreshToken: "<新しい値>" })` で上書きします。
+
+### 調査用・読み取り専用のスクリプト（refreshPolicy: "never"）
+
+本体と同じトークンファイルを読むだけで、refresh token を絶対に使わないクライアントを
+作れます。access token が切れていれば、ファイルを読み直して本体が更新した値を借ります。
+それも切れていれば `ZetaAuthError` になり、更新は行いません。
+
+```ts
+const probe = new ZetaClient({
+  deviceId,
+  tokenStore: new FileTokenStore("./secrets/account-a.tokens.json"),
+  refreshPolicy: "never",
+});
+```
+
+### onTokens
+
+`onTokens` は更新が成功するたびに `{ accessToken, refreshToken }` を受け取ります。これも
+保存先として扱われるので、throw / reject すると `ZetaTokenPersistError` になり、
+リクエストが止まります。`MemoryTokenStore` と組み合わせる場合は `onTokens` が必須です。
 
 ```ts
 const client = new ZetaClient({
   deviceId,
   refreshToken,
-  onTokens: ({ accessToken, refreshToken }) => {
-    // 例: ファイルや DB、暗号化ストレージへ保存する
-    persist({ accessToken, refreshToken });
+  onTokens: async (tokens) => {
+    await saveSomewhereDurable(tokens); // 失敗したら throw する
   },
 });
 ```
 
-`onTokens` が throw / reject しても更新自体は失敗しません（`logger.warn` に記録されます）。
-
-保存先を完全に差し替える場合は `TokenStore` を実装します。同期 API です。
+### 保存に失敗したとき
 
 ```ts
-import type { TokenStore } from "zeta-sdk";
+import { ZetaTokenPersistError } from "zeta-sdk";
 
-const store: TokenStore = {
-  getAccessToken: () => localStorage.getItem("zeta_access_token"),
-  setAccessToken: (token) => {
-    if (token) localStorage.setItem("zeta_access_token", token);
-    else localStorage.removeItem("zeta_access_token");
-  },
-  getRefreshToken: () => localStorage.getItem("zeta_refresh_token"),
-  setRefreshToken: (token) => {
-    if (token) localStorage.setItem("zeta_refresh_token", token);
-    else localStorage.removeItem("zeta_refresh_token");
-  },
-};
-
-const client = new ZetaClient({ deviceId, tokenStore: store, onTokens: saveTokens });
+try {
+  await client.account.getMe();
+} catch (error) {
+  if (error instanceof ZetaTokenPersistError) {
+    // error.tokens に新しいペアがある（列挙不可なのでログには出ない）
+    // 保存先を直してから再試行する:
+    await client.auth.flush();
+    // または自分で保存した後に:
+    // await saveSomewhere(error.tokens); client.auth.markPersisted();
+  }
+}
 ```
 
-`tokenStore` を省略すると `MemoryTokenStore` が使われ、`accessToken` / `refreshToken`
-オプションの値で初期化されます。
+`ZetaTokenPersistError` は `ZetaAuthError` のサブクラスではありません。「再ログインが
+必要」として扱う汎用のハンドラに飲み込まれないよう、別のクラスにしています。
+
+### TokenStore を自作する
+
+```ts
+import type { StoredTokens, TokenStore } from "zeta-sdk";
+
+const store: TokenStore = {
+  persistent: true,                       // save() がプロセス終了後も残るなら true
+  async load(): Promise<StoredTokens> {   // 最後に save() された値を返す（他プロセス分も含む）
+    return readFromDb();
+  },
+  async save(tokens) {                    // 2 つまとめて保存。永続化が終わってから resolve
+    await writeToDb(tokens);
+  },
+  async withLock(fn) {                    // 任意。複数プロセスで共有するなら実装する
+    return runWithDistributedLock(fn);
+  },
+};
+```
+
+`load()` は起動時と、毎回の更新直前（ロック内）に呼ばれます。`load()` が常に初期値
+（環境変数など）を返す実装にすると、無効なトークンで更新し続けることになるので注意して
+ください。
 
 ## オプション
 
 | オプション | 型 | 既定値 | 説明 |
 |---|---|---|---|
 | `deviceId` | `string` | 必須 | `x-sticky` と更新リクエストに使う端末 ID |
-| `refreshToken` | `string` | - | `tokenStore` 未指定時の初期 refresh token |
-| `accessToken` | `string` | - | `tokenStore` 未指定時の初期 access token |
-| `tokenStore` | `TokenStore` | `MemoryTokenStore` | トークンの保存先 |
-| `onTokens` | `(tokens) => void \| Promise<void>` | - | 更新成功ごとに呼ばれる。ローテーションの保存に使う |
+| `refreshToken` | `string` | - | 既定の `MemoryTokenStore` の初期値。`tokenStore` とは併用不可。`onTokens` などの保存先が必須 |
+| `accessToken` | `string` | - | 既定の `MemoryTokenStore` の初期値。`tokenStore` とは併用不可 |
+| `tokenStore` | `TokenStore` | `MemoryTokenStore` | トークンの保存先。Node.js では `FileTokenStore`（`zeta-sdk/node`）を推奨 |
+| `onTokens` | `(tokens) => void \| Promise<void>` | - | 更新成功ごとに呼ばれる保存先。失敗すると `ZetaTokenPersistError` |
+| `refreshPolicy` | `"auto" \| "never"` | `"auto"` | `"never"` は refresh token を使わない（調査・読み取り専用向け） |
+| `unsafeEphemeralRefresh` | `boolean` | `false` | 保存先なしでの更新を許可する。使い捨ての認証情報専用 |
 | `language` | `"JAPANESE" \| "ENGLISH" \| "KOREAN"` | `Intl` のロケールから判定 | `x-user-language` |
 | `gender` | `string` | - | 大文字の `"MALE"` / `"FEMALE"`。ランキングの既定値に使う |
 | `appVersion` | `string` | `DEFAULT_APP_VERSION` | `x-client-version`。`APP_UPDATE_REQUIRED` で自動更新 |
@@ -212,8 +297,11 @@ client.startSentryTransaction("Chat");
 | `creator.lorebooks` | `CreatorLorebooksResource` | `recommendations`, `detail` |
 | `creator.plugins` | `CreatorPluginsResource` | `catalog`, `plotPlugins`, `putPlugin`, `diceThemes`, `wallpaperPresets`, `commentWindow`, `setCommentWindow` |
 
-トークン操作は `client.auth`（`TokenManager`）にあります: `getState`, `ensureAccessToken`,
-`refresh`, `getAccessToken`, `getRefreshToken`, `clear`。
+トークン操作は `client.auth`（`TokenManager`）にあります: `getState`, `load`,
+`ensureAccessToken`, `refresh`, `flush`, `markPersisted`, `getAccessToken`,
+`getRefreshToken`, `clear`（非同期。保存先のトークンも消す明示的なログアウト）。
+`getAccessToken` / `getState` はメモリ上の値を返すので、非同期ストアの場合は最初の
+リクエストか `await client.auth.load()` の後に値が入ります。
 
 ## ストーリー演出（stylePreset）
 
@@ -443,7 +531,8 @@ try {
 | クラス | フィールド | 発生条件 |
 |---|---|---|
 | `ZetaApiError` | `status`, `code`, `serverMessage`, `body`, `method`, `path` | JSON / multipart の非 2xx |
-| `ZetaAuthError` | `status?`, `cause?` | 更新失敗、refresh token なし |
+| `ZetaAuthError` | `status?`, `cause?` | 更新失敗、refresh token なし、保存先なしでの更新拒否、`refreshPolicy: "never"` で期限切れ、ストアの読み込み・ロック失敗 |
+| `ZetaTokenPersistError` | `tokens`（列挙不可）, `failed`, `storeError?`, `callbackError?` | 更新は成功したがローテーション後のトークンを保存できなかった |
 | `ZetaStreamError` | `status?`, `code`, `serverMessage`, `body?`, `path?` | SSE 開始前の非 2xx |
 | `ZetaValidationError` | `issues: readonly string[]` | 書き込み前のクライアント側検証（ストーリー演出） |
 
@@ -487,7 +576,9 @@ try {
 | `pnpm typecheck:examples` | `examples/` の型チェック（`pnpm build` 後） |
 
 `examples/` は Node.js 24 の型ストリッピングで直接実行できます。認証情報は環境変数から
-読み、`.env.example` を雛形にしてください（`.env` は git 管理外）。
+読み、`.env.example` を雛形にしてください（`.env` は git 管理外）。ローテーション後の
+トークンは `ZETA_TOKEN_FILE`（既定 `.zeta-tokens.json`、git 管理外）に保存され、
+`ZETA_REFRESH_TOKEN` はそのファイルが無い初回だけ使われます。
 
 ```bash
 pnpm build
@@ -501,7 +592,8 @@ ZETA_DEVICE_ID=... ZETA_REFRESH_TOKEN=... \
 ```
 
 PowerShell の場合は `$env:ZETA_DEVICE_ID="..."` のように設定してください。認証情報が
-ない場合、サンプルはメッセージを出して非ゼロで終了します。
+ない場合、サンプルはメッセージを出して非ゼロで終了します。2 回目以降は
+`ZETA_REFRESH_TOKEN` が不要です（設定したままでも、ファイルがあれば無視されます）。
 
 ## 注意
 
@@ -511,4 +603,10 @@ PowerShell の場合は `$env:ZETA_DEVICE_ID="..."` のように設定してく�
   使ってください。レート制限や仕様変更は予告なく起こります。
 - `DEVICE_ID` / `REFRESH_TOKEN` / access token は認証情報です。ソース、ログ、Issue、
   コミットに含めないでください。例では必ずプレースホルダを使ってください。
+- refresh token は使い捨てです。SDK を通さずに `POST /v1/auth/tokens` を叩いたり、
+  同じトークンを別の保存先にコピーして別々に使ったりすると、どちらかが無効になります。
+  同じアカウントを使うスクリプトは、同じ `FileTokenStore` のファイルを共有してください。
+- 更新リクエストの送信後、レスポンスが届く前に通信が切れたりプロセスが落ちたりすると、
+  サーバ側だけでローテーションが済んで新しいトークンを受け取れないことがあります。
+  これはクライアント側では回復できません（SDK は更新リクエストを中断しません）。
 - この実装は非公式であり、API の挙動・型は予告なく変わります。

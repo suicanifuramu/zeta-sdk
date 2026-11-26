@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as sdk from "../../src/index.js";
+import * as nodeEntry from "../../src/node/index.js";
+import type { FileTokenStoreOptions } from "../../src/node/index.js";
 import type {
+  RefreshPolicy,
+  StoredTokens,
+  TokenPersistSink,
+  TokensHandler,
+  ZetaTokenPersistErrorInit,
   ChatRegenerateResult,
   ChatStreamResult,
   CreatorImagesRequestOptions,
@@ -36,6 +43,12 @@ import type {
 
 /** Fails `pnpm typecheck` if any of these types stops being re-exported. */
 type PublicTypeCheck = [
+  RefreshPolicy,
+  StoredTokens,
+  TokenPersistSink,
+  TokensHandler,
+  ZetaTokenPersistErrorInit,
+  FileTokenStoreOptions,
   ChatStreamResult,
   ChatRegenerateResult,
   StartNewChatOptions,
@@ -101,7 +114,11 @@ describe("public exports", () => {
       ZetaApiError: sdk.ZetaApiError,
       ZetaAuthError: sdk.ZetaAuthError,
       ZetaStreamError: sdk.ZetaStreamError,
+      ZetaTokenPersistError: sdk.ZetaTokenPersistError,
       ZetaValidationError: sdk.ZetaValidationError,
+      MemoryTokenStore: sdk.MemoryTokenStore,
+      TokenManager: sdk.TokenManager,
+      FileTokenStore: nodeEntry.FileTokenStore,
       validatePlotStorySettings: sdk.validatePlotStorySettings,
       assertPlotStorySettings: sdk.assertPlotStorySettings,
       formatMessageText: sdk.formatMessageText,

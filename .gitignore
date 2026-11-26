@@ -17,6 +17,11 @@ coverage/
 .env.*
 !.env.example
 
+# Token files written by FileTokenStore (examples default), with lock/temp files
+.zeta-tokens*
+*.tokens.json
+*.tokens.json.lock
+
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json
