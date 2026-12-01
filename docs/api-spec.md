@@ -830,6 +830,20 @@ Same path, second wrapper:
 - **Response**: `CreatorPlot` (validated).
 - **Notes**: loads the editor; also used to confirm deletion and to refresh selected fields.
 
+#### GET `/v1/creators/dashboard/plots/{plotId}/stats?duration=WEEK|MONTH`
+- **Source**: official Android app `getPlotStatsApi` (HAR #1516); not present in the `zeta/`
+  reference client.
+- **Query**: `duration` = `WEEK` (last 7 days, the app's default) or `MONTH` (last 30 days).
+- **Response**: `CreatorPlotStatsResponse` (§7): top-level `interactionCount`,
+  `showUserCount`, `showToPress`, `pressToPlay`, `playToSuccess`, daily arrays, `total`
+  (all languages) and `byLanguage[]`.
+- **Notes**: `showUserCount` is the dashboard's "impressions" metric (unique users reached,
+  not raw views). `showToPress` is the click rate from impressions, `pressToPlay` is the talk
+  conversion rate, and `playToSuccess` is the 10-minute talk conversion rate. Metric objects
+  are `{ value, average, level }` with `level` ∈ `EXCELLENT`, `ABOVE_AVERAGE`, `AVERAGE`,
+  `BELOW_AVERAGE`, `POOR`; they are `null` until data exists. Metrics update twice a day.
+  A missing plot/stats answers `CREATOR_DASHBOARD_PLOT_STATS_NOT_FOUND`.
+
 #### PATCH `/v1/plots/{plotId}`
 - **Source**: `lib/api.ts:1069 patchCreatorPlot`
 - **Body**: partial section object from `buildSectionBody` (§8.3), e.g.
@@ -1087,7 +1101,7 @@ ensures the token and passes the `FormData`.
 - **Body**: `{ "status": "ON" | "OFF" }` (request key is `status`; response key is `windowStatus`).
 - **Response**: `{ windowStatus: string }`; normalized the same way.
 
-### 5.17 Endpoint checklist (all 96 distinct method+path pairs)
+### 5.17 Endpoint checklist (all 97 distinct method+path pairs)
 
 | # | Method | Path | Source function(s) |
 |---|---|---|---|
@@ -1187,12 +1201,14 @@ ensures the token and passes the `FormData`.
 | 94 | GET | `/v1/plugins/phone-peek/manifest` | `api.ts:getPhoneWallpaperPresets` |
 | 95 | GET | `/v1/creator/plots/{plotId}/comment-setting` | `api.ts:getCommentWindowStatus` |
 | 96 | PATCH | `/v1/creator/plots/{plotId}/comment-setting` | `api.ts:setCommentWindowStatus` |
+| 97 | GET | `/v1/creators/dashboard/plots/{plotId}/stats` | official app `getPlotStatsApi` (HAR #1516) |
 
 Counting notes: 105 exported functions exist in `api.ts`; `getNextRoomsCursor` and
 `getSessionOverview` perform no HTTP call, and `publishCreatorPlot` / `deleteCreatorPlot` delegate to
 `setCreatorPlotStatus`, `getMessagesByCursor` shares `getMessages`' path (different cursor),
 `getSearchSuggestions`/`searchHashtagSuggestions` share one path, and three multipart pairs share
-paths — leaving 96 distinct method+path endpoints.
+paths — leaving 96 distinct method+path endpoints in the reference client. The creator plot
+dashboard stats endpoint (#97) comes from the official Android app and is not present in `zeta/`.
 
 ---
 
@@ -2144,6 +2160,59 @@ export interface CreatorPlot {
 export interface CreatorPlotListResponse {
   plots: CreatorPlot[]
   nextCursor: string | null
+}
+
+/** StatDuration enum of the official app. WEEK = 7 days, MONTH = 30 days. */
+export type CreatorPlotStatsDuration = 'WEEK' | 'MONTH'
+
+/** EvaluationLevel enum of the official app. */
+export type CreatorPlotStatsLevel =
+  | 'EXCELLENT'
+  | 'ABOVE_AVERAGE'
+  | 'AVERAGE'
+  | 'BELOW_AVERAGE'
+  | 'POOR'
+
+export interface CreatorPlotStatsMetric {
+  value: number
+  average: number
+  level: CreatorPlotStatsLevel
+}
+
+export interface CreatorPlotStatsDailyPoint {
+  date: string
+  count: number
+}
+
+/** Shared by the top level, `total` and every `byLanguage[].stats`. */
+export interface CreatorPlotStatsScope {
+  interactionCount: number
+  /** Null in total/byLanguage blocks for some periods (e.g. MONTH). */
+  interactionCountIncrease: number | null
+  interactionCountPercentRank: number | null
+  interactionCountDaily: CreatorPlotStatsDailyPoint[]
+  /** Impressions: unique users who saw the plot. */
+  showUserCount: CreatorPlotStatsMetric | null
+  showUserCountPercentRank: number | null
+  /** Null in a per-language block without impression data. */
+  showUserCountDaily: CreatorPlotStatsDailyPoint[] | null
+  /** Click conversion from impressions. */
+  showToPress: CreatorPlotStatsMetric | null
+  /** Talk conversion from the detail page. */
+  pressToPlay: CreatorPlotStatsMetric | null
+  /** Conversion to a talk of 10+ minutes. */
+  playToSuccess: CreatorPlotStatsMetric | null
+}
+
+export interface CreatorPlotStatsLanguageScope {
+  language: string
+  stats: CreatorPlotStatsScope
+}
+
+export interface CreatorPlotStatsResponse extends CreatorPlotStatsScope {
+  plotId: string
+  total: CreatorPlotStatsScope
+  byLanguage: CreatorPlotStatsLanguageScope[]
 }
 
 export interface ProfileImageStyle {

@@ -250,6 +250,80 @@ export interface CreatorPlotListResponse {
   nextCursor?: string | null;
 }
 
+/**
+ * Period of `GET /v1/creators/dashboard/plots/{plotId}/stats`.
+ *
+ * The official app's `StatDuration` enum contains only these two values:
+ * `WEEK` = last 7 days (the dashboard's default) and `MONTH` = last 30 days.
+ *
+ * @see resolveDurationParam / StatDuration in index.android.decompiled.js
+ */
+export type CreatorPlotStatsDuration = "WEEK" | "MONTH";
+
+/**
+ * Five-step evaluation level of a creator dashboard metric
+ * (`EvaluationLevel` in the app).
+ */
+export type CreatorPlotStatsLevel =
+  | "EXCELLENT"
+  | "ABOVE_AVERAGE"
+  | "AVERAGE"
+  | "BELOW_AVERAGE"
+  | "POOR";
+
+/** One evaluated metric: value, benchmark average and the app's evaluation level. */
+export interface CreatorPlotStatsMetric {
+  value: number;
+  average: number;
+  level: CreatorPlotStatsLevel;
+}
+
+/** One point of a daily chart (`CreatorDashboardPlotStatsApiDtoChartDateEntry`). */
+export interface CreatorPlotStatsDailyPoint {
+  date: string;
+  count: number;
+}
+
+/**
+ * Stats block shared by the top level, `total` and every `byLanguage[].stats`.
+ *
+ * `showUserCount` is the dashboard's "impressions" metric (unique users who saw
+ * the plot). `showToPress` is the click rate from impressions, `pressToPlay` is
+ * the talk conversion rate, and `playToSuccess` is the 10-minute talk
+ * conversion rate. Metric objects are `null` until the server has data.
+ */
+export interface CreatorPlotStatsScope {
+  interactionCount: number;
+  /** Null in `total` / `byLanguage[].stats` for some periods (e.g. MONTH). */
+  interactionCountIncrease: number | null;
+  interactionCountPercentRank: number | null;
+  interactionCountDaily: CreatorPlotStatsDailyPoint[];
+  showUserCount: CreatorPlotStatsMetric | null;
+  showUserCountPercentRank: number | null;
+  /** Null in a per-language block when that language has no impression data. */
+  showUserCountDaily: CreatorPlotStatsDailyPoint[] | null;
+  showToPress: CreatorPlotStatsMetric | null;
+  pressToPlay: CreatorPlotStatsMetric | null;
+  playToSuccess: CreatorPlotStatsMetric | null;
+}
+
+export interface CreatorPlotStatsLanguageScope {
+  language: string;
+  stats: CreatorPlotStatsScope;
+}
+
+/**
+ * Response of `GET /v1/creators/dashboard/plots/{plotId}/stats`.
+ *
+ * The top-level fields match `total` (all languages combined); `byLanguage`
+ * contains one block per language with data.
+ */
+export interface CreatorPlotStatsResponse extends CreatorPlotStatsScope {
+  plotId: string;
+  total: CreatorPlotStatsScope;
+  byLanguage: CreatorPlotStatsLanguageScope[];
+}
+
 export interface CropCoordinates {
   minX: number;
   minY: number;

@@ -122,6 +122,7 @@ export {
 export type {
   CreatorPlotsRequestOptions,
   DeleteAndVerifyOptions,
+  GetCreatorPlotStatsOptions,
   ListCreatorPlotsParams,
   UpdateStorySettingsOptions,
 } from "./resources/creator/plots.js";

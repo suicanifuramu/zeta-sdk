@@ -290,7 +290,7 @@ client.startSentryTransaction("Chat");
 | `chatProfiles.room` | `RoomPlotChatProfilesResource` | `selectPlotChatProfile`, `getMine`, `updateMine`, `selectMine`, `uploadImage` |
 | `quiz` | `QuizResource` | `get`, `join`, `claim`, `autoParticipate` |
 | `creator` | `CreatorResource` | 以下のサブリソースを持つ |
-| `creator.plots` | `CreatorPlotsResource` | `list`, `create`, `get`, `getSettings`, `updateSettings`, `setStylePreset`, `patch`, `put`, `setPrivate`, `setStatus`, `publish`, `delete`, `checkName`, `testKeywords`, `deleteAndVerify` |
+| `creator.plots` | `CreatorPlotsResource` | `list`, `create`, `get`, `getStats`, `getSettings`, `updateSettings`, `setStylePreset`, `patch`, `put`, `setPrivate`, `setStatus`, `publish`, `delete`, `checkName`, `testKeywords`, `deleteAndVerify` |
 | `creator.profileImages` | `CreatorProfileImagesResource` | `styles`, `registerJobs`, `getJob`, `history`, `saved`, `getResult`, `waitForJob` |
 | `creator.images` | `CreatorImagesResource` | `addCharacterImage`, `uploadCharacterImage`, `replaceCharacterImage`, `deleteCharacterImage`, `cropCharacterImage`, `characterGallery`, `addCoverImage`, `uploadCoverImage`, `deleteCoverImage`, `coverGallery`, `setChatProfileImage`, `uploadChatProfileImage` |
 | `creator.exampleChat` | `CreatorExampleChatResource` | `stream`, `generate` |
@@ -302,6 +302,29 @@ client.startSentryTransaction("Chat");
 `getRefreshToken`, `clear`（非同期。保存先のトークンも消す明示的なログアウト）。
 `getAccessToken` / `getState` はメモリ上の値を返すので、非同期ストアの場合は最初の
 リクエストか `await client.auth.load()` の後に値が入ります。
+
+## プロットのダッシュボード統計（インプレッション・トーク転換率）
+
+`creator.plots.getStats` で、公式アプリのプロットダッシュボードと同じ指標を取得できます。
+`duration` は `WEEK`（過去7日、既定）または `MONTH`（過去30日）です。
+
+```ts
+const stats = await client.creator.plots.getStats(plotId, { duration: "WEEK" });
+
+stats.interactionCount;      // トーク数（全体）
+stats.showUserCount?.value;  // インプレッション（表示ユーザー数）
+stats.showToPress?.value;    // インプレッションに対するクリック率
+stats.pressToPlay?.value;    // トーク転換率（詳細画面→トーク）
+stats.playToSuccess?.value;  // 10分以上トークへの転換率
+stats.interactionCountDaily; // [{ date, count }]
+stats.byLanguage[0]?.stats;  // 言語別の同じ形
+```
+
+各指標は `{ value, average, level }` で、`level` は `EXCELLENT` / `ABOVE_AVERAGE` /
+`AVERAGE` / `BELOW_AVERAGE` / `POOR` の5段階です。データがない指標は `null` です
+（例: `stats.showUserCount === null`）。`showUserCount` は延べ表示回数ではなく
+ユニークユーザー数で、日別の `showUserCountDaily` の合計とは一致しないことがあります。
+サーバー側の更新は1日2回です。
 
 ## ストーリー演出（stylePreset）
 

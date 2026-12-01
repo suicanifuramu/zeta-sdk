@@ -6,8 +6,9 @@ contributors can work in parallel without conflicts.
 
 ## Goals
 
-- TypeScript SDK for `https://api.zeta-ai.io`, covering **all 96 endpoints** in api-spec §5.17,
-  the auth lifecycle (§3), error handling (§4) and SSE streaming (§6).
+- TypeScript SDK for `https://api.zeta-ai.io`, covering **all 97 endpoints** in api-spec §5.17
+  (96 from the reference client plus the creator plot dashboard stats endpoint from the official
+  app), the auth lifecycle (§3), error handling (§4) and SSE streaming (§6).
 - Zero runtime dependencies. Runs on Node.js >= 18 and modern browsers (global `fetch`,
   `ReadableStream`, `TextDecoder`, `FormData`, `Blob`, `crypto.getRandomValues`).
 - ESM only. `strict` TypeScript. No `any` in public API (use `unknown` where the server shape is

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ZetaError, ZetaValidationError } from "../../../src/core/errors.js";
 import { CreatorPlotsResource } from "../../../src/resources/creator/plots.js";
 import type {
+  CreatorPlotStatsResponse,
+  CreatorPlotStatsScope,
   DraftStylePreset,
   PlotStorySettings,
 } from "../../../src/types/creator.js";
@@ -36,6 +38,35 @@ const PLOT_WITH_SETTINGS = {
   ...PLOT,
   draft: { ...PLOT.draft, ...STORY_SETTINGS },
 };
+
+const PLOT_STATS_SCOPE = {
+  interactionCount: 120,
+  interactionCountIncrease: 5,
+  interactionCountPercentRank: 0.42,
+  interactionCountDaily: [{ date: "2026-11-15", count: 10 }],
+  showUserCount: { value: 1000, average: 800, level: "ABOVE_AVERAGE" },
+  showUserCountPercentRank: 0.7,
+  showUserCountDaily: [{ date: "2026-11-15", count: 120 }],
+  showToPress: { value: 0.12, average: 0.1, level: "ABOVE_AVERAGE" },
+  pressToPlay: { value: 0.08, average: 0.07, level: "AVERAGE" },
+  playToSuccess: { value: 0.03, average: 0.02, level: "BELOW_AVERAGE" },
+} satisfies CreatorPlotStatsScope;
+
+const PLOT_STATS = {
+  plotId: "plot-1",
+  ...PLOT_STATS_SCOPE,
+  total: PLOT_STATS_SCOPE,
+  byLanguage: [
+    {
+      language: "JAPANESE",
+      stats: {
+        ...PLOT_STATS_SCOPE,
+        interactionCountIncrease: null,
+        showUserCountDaily: null,
+      },
+    },
+  ],
+} satisfies CreatorPlotStatsResponse;
 
 function setup(responses: ScriptedResponse[] = []) {
   const mock = createMockFetch(responses);
@@ -109,6 +140,30 @@ describe("CreatorPlotsResource", () => {
     expect(mock.calls[0]!.method).toBe("GET");
     expect(mock.calls[0]!.url).toBe(
       `${TEST_BASE_URL}/v1/plots/plot-1/creator`,
+    );
+  });
+
+  it("gets plot dashboard stats with the default WEEK duration", async () => {
+    const { mock, resource } = setup([{ body: JSON.stringify(PLOT_STATS) }]);
+
+    const result = await resource.getStats("plot-1");
+
+    expect(result).toEqual(PLOT_STATS);
+    expect(mock.calls[0]!.method).toBe("GET");
+    expect(mock.calls[0]!.url).toBe(
+      `${TEST_BASE_URL}/v1/creators/dashboard/plots/plot-1/stats?duration=WEEK`,
+    );
+    expect(mock.calls[0]!.body).toBeNull();
+    expect(mock.calls[0]!.headers["Content-Type"]).toBeUndefined();
+  });
+
+  it("requests MONTH stats and encodes the plot id", async () => {
+    const { mock, resource } = setup([{ body: JSON.stringify(PLOT_STATS) }]);
+
+    await resource.getStats("plot/1", { duration: "MONTH" });
+
+    expect(mock.calls[0]!.url).toBe(
+      `${TEST_BASE_URL}/v1/creators/dashboard/plots/plot%2F1/stats?duration=MONTH`,
     );
   });
 

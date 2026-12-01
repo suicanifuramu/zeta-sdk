@@ -10,6 +10,8 @@ import {
 import type {
   CreatorPlot,
   CreatorPlotListResponse,
+  CreatorPlotStatsDuration,
+  CreatorPlotStatsResponse,
   DraftStylePreset,
   KeywordTestType,
   PlotStorySettings,
@@ -57,6 +59,14 @@ export interface DeleteAndVerifyOptions extends CreatorPlotsRequestOptions {
   backoffMs?: readonly number[];
   /** Wait before the confirming second GET. Defaults to 2000. */
   confirmMs?: number;
+}
+
+/** Options of {@link CreatorPlotsResource.getStats}. */
+export interface GetCreatorPlotStatsOptions extends CreatorPlotsRequestOptions {
+  /**
+   * Stats period. `WEEK` = last 7 days (default), `MONTH` = last 30 days.
+   */
+  duration?: CreatorPlotStatsDuration;
 }
 
 /** Options of {@link CreatorPlotsResource.updateSettings}. */
@@ -126,6 +136,29 @@ export class CreatorPlotsResource extends Resource {
       "GET",
       path`/v1/plots/${plotId}/creator`,
       { signal: options.signal },
+    );
+  }
+
+  /**
+   * Creator dashboard stats for one plot: impressions (`showUserCount`), click
+   * conversion (`showToPress`), talk conversion (`pressToPlay`) and 10-minute
+   * talk conversion (`playToSuccess`), plus daily talk counts.
+   *
+   * `GET /v1/creators/dashboard/plots/{plotId}/stats?duration=WEEK|MONTH`
+   *
+   * @see official Android app `getPlotStatsApi` (HAR #1516)
+   */
+  getStats(
+    plotId: string,
+    options: GetCreatorPlotStatsOptions = {},
+  ): Promise<CreatorPlotStatsResponse> {
+    return this.http.request<CreatorPlotStatsResponse>(
+      "GET",
+      path`/v1/creators/dashboard/plots/${plotId}/stats`,
+      {
+        query: { duration: options.duration ?? "WEEK" },
+        signal: options.signal,
+      },
     );
   }
 
